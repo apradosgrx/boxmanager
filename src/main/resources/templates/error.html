@@ -1,0 +1,19 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org"
+      th:replace="~{fragments/layout :: layout(~{::title}, ~{::content})}">
+<head>
+    <title>Error &middot; BoxManager</title>
+</head>
+<body>
+<!-- Generic error page. Server errors (5xx) never show technical details; no stack traces anywhere. -->
+<div th:fragment="content" class="bm-error-page text-center">
+    <div class="bm-error-code" th:text="${status}">500</div>
+    <h1 class="h3" th:text="${error}">Error</h1>
+    <p class="text-muted"
+       th:text="${status != null and status >= 500 ? 'Something went wrong. Please try again.' : message}">
+        Something went wrong. Please try again.
+    </p>
+    <a th:href="@{/dashboard}" class="btn btn-bm">Back to the dashboard</a>
+</div>
+</body>
+</html>

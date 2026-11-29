@@ -1,0 +1,216 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org"
+      th:replace="~{fragments/layout :: layout(~{::title}, ~{::content})}">
+<head>
+    <title>Session &middot; BoxManager</title>
+</head>
+<body>
+<div th:fragment="content" th:with="s=${classSession}, memberLinks=${@navigation.canAccess('MEMBERS')}">
+    <nav aria-label="breadcrumb">
+        <ol class="breadcrumb">
+            <li class="breadcrumb-item"><a th:href="@{/schedule(week=${s.start.toLocalDate()})}">Schedule</a></li>
+            <li class="breadcrumb-item active" aria-current="page"
+                th:text="|${s.type} · ${#temporals.format(s.start, 'EEE d MMM HH:mm')}|">HYROX · Mon 1 Jun 18:00</li>
+        </ol>
+    </nav>
+
+    <!-- Header -->
+    <div class="d-flex flex-wrap justify-content-between align-items-start gap-3 mb-4">
+        <div>
+            <h1 class="h3 mb-1">
+                <span th:replace="~{fragments/components :: badge('type', ${s.type})}">HYROX</span>
+                <span th:text="|${#temporals.format(s.start, 'EEEE d MMMM, HH:mm')}–${#temporals.format(s.end, 'HH:mm')}|">Monday 1 June, 18:00–19:00</span>
+            </h1>
+            <div class="text-muted">
+                Coach <strong th:text="${s.coachName}">Coach</strong> ·
+                <span th:text="${s.room}">Room</span> ·
+                <span th:text="|${s.durationMinutes} min|">60 min</span>
+            </div>
+        </div>
+        <div class="d-flex flex-wrap align-items-center gap-2">
+            <span th:replace="~{fragments/components :: badge('status', ${s.status})}">SCHEDULED</span>
+            <span th:if="${s.attendanceConfirmed}" class="badge text-bg-success">Attendance confirmed</span>
+        </div>
+    </div>
+
+    <div class="row g-3 mb-4">
+        <!-- Capacity -->
+        <div class="col-lg-5">
+            <div class="card h-100">
+                <div class="card-header bm-card-header">Capacity</div>
+                <div class="card-body">
+                    <div class="bm-capacity-lg mb-2">
+                        <div th:replace="~{fragments/components :: capacityBar(${s.bookedCount}, ${s.capacity})}">0/0</div>
+                    </div>
+                    <div class="d-flex justify-content-between">
+                        <div>
+                            <div class="bm-stat-label">Spots left</div>
+                            <div class="bm-stat-value" th:classappend="${s.spotsLeft == 0} ? 'text-danger'"
+                                 th:text="${s.spotsLeft}">0</div>
+                        </div>
+                        <div class="text-end">
+                            <div class="bm-stat-label">Waitlist</div>
+                            <div class="bm-stat-value" th:text="|${#lists.size(waitlist)} / ${waitlistCap}|">0 / 5</div>
+                        </div>
+                    </div>
+                    <div th:if="${s.attendanceConfirmed}" class="bm-stat-note mt-2"
+                         th:text="|${s.attendedCount} member(s) attended.|">attended</div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Actions for this role -->
+        <div class="col-lg-7">
+            <!-- Receptionist: book a member -->
+            <div th:if="${canBook}" class="card h-100">
+                <div class="card-header bm-card-header">Book a member</div>
+                <div class="card-body">
+                    <form th:action="@{/sessions/{id}/book(id=${s.id})}" th:object="${form}" method="post">
+                        <input type="hidden" th:field="*{sessionId}">
+                        <label for="memberId" class="form-label">Member</label>
+                        <div class="d-flex flex-wrap gap-2">
+                            <select th:field="*{memberId}" class="form-select flex-grow-1 w-auto" required>
+                                <option value="">Choose a member…</option>
+                                <option th:each="m : ${bookableMembers}" th:value="${m.id}"
+                                        th:text="|${m.fullName} (${m.memberCode})|">Name (MEM-0001)</option>
+                            </select>
+                            <button type="submit" class="btn btn-bm"
+                                    th:text="${s.spotsLeft > 0} ? 'Book' : 'Add to waitlist'">Book</button>
+                        </div>
+                    </form>
+                    <p class="text-muted small mt-2 mb-0">
+                        The member needs class credits left and no overdue invoice.
+                        <span th:if="${s.spotsLeft == 0}">The class is full, so the member goes on the waitlist.</span>
+                        Cancelling less than 12 h before the start keeps the credit and costs
+                        <span th:text="${lateCancelFee}">€5.00</span>.
+                    </p>
+                </div>
+            </div>
+
+            <!-- Coach of this class type: confirm attendance -->
+            <div th:if="${canMarkAttendance}" class="card h-100">
+                <div class="card-header bm-card-header">Attendance</div>
+                <div class="card-body">
+                    <p class="mb-2">
+                        Mark each booked member as <strong>attended</strong> or <strong>no-show</strong>, then confirm.
+                        Confirming completes the session so it counts for coach pay.
+                    </p>
+                    <form th:action="@{/sessions/{id}/confirm-attendance(id=${s.id})}" method="post" class="m-0"
+                          th:data-confirm="|Confirm attendance? Members still marked as booked become no-shows and are charged ${lateCancelFee}.|">
+                        <button type="submit" class="btn btn-bm">Confirm attendance</button>
+                    </form>
+                </div>
+            </div>
+
+            <div th:if="${isOtherCoach}" class="alert alert-secondary mb-0" role="note"
+                 th:text="|Only the ${s.type} coach can record attendance for this class.|">Only the coach…</div>
+            <div th:if="${!canBook and !canMarkAttendance and !isOtherCoach}" class="alert alert-secondary mb-0" role="note"
+                 th:text="${s.status.name() == 'CANCELLED'} ? 'This session was cancelled.' : 'This session is no longer open for booking.'">
+                Closed
+            </div>
+        </div>
+    </div>
+
+    <!-- Booked members -->
+    <div class="card mb-4">
+        <div class="card-header bm-card-header d-flex justify-content-between">
+            <span>Booked</span>
+            <span class="text-muted small" th:text="|${#lists.size(roster)} member(s)|">0</span>
+        </div>
+        <div th:if="${#lists.isEmpty(roster)}" class="card-body text-muted">Nobody is booked yet.</div>
+        <div th:unless="${#lists.isEmpty(roster)}" class="table-responsive">
+            <table class="table table-hover align-middle mb-0">
+                <thead>
+                <tr>
+                    <th scope="col">Member</th>
+                    <th scope="col">Code</th>
+                    <th scope="col">Status</th>
+                    <th scope="col">Booked at</th>
+                    <th scope="col"><span class="visually-hidden">Actions</span></th>
+                </tr>
+                </thead>
+                <tbody>
+                <tr th:each="b : ${roster}">
+                    <td>
+                        <a th:if="${memberLinks}" th:href="@{/members/{id}(id=${b.memberId})}" th:text="${b.memberName}">Name</a>
+                        <span th:unless="${memberLinks}" th:text="${b.memberName}">Name</span>
+                    </td>
+                    <td><code th:text="${b.memberCode}">MEM-0001</code></td>
+                    <td><span th:replace="~{fragments/components :: badge('status', ${b.status})}">BOOKED</span></td>
+                    <td class="text-muted small" th:text="${#temporals.format(b.bookedAt, 'd MMM HH:mm')}">booked</td>
+                    <td class="text-end">
+                        <div th:if="${b.status.name() == 'BOOKED'}" class="d-inline-flex flex-wrap gap-1 justify-content-end">
+                            <form th:if="${canMarkAttendance}" th:action="@{/sessions/{s}/bookings/{b}/attend(s=${s.id},b=${b.id})}"
+                                  method="post" class="m-0">
+                                <button type="submit" class="btn btn-sm btn-outline-success">Attended</button>
+                            </form>
+                            <form th:if="${canMarkAttendance}" th:action="@{/sessions/{s}/bookings/{b}/no-show(s=${s.id},b=${b.id})}"
+                                  method="post" class="m-0"
+                                  th:data-confirm="|Mark ${b.memberName} as no-show? The credit is kept and ${lateCancelFee} is invoiced.|">
+                                <button type="submit" class="btn btn-sm btn-outline-warning">No-show</button>
+                            </form>
+                            <form th:if="${canCancel}" th:action="@{/sessions/{s}/bookings/{b}/cancel(s=${s.id},b=${b.id})}"
+                                  method="post" class="m-0"
+                                  th:data-confirm="|Cancel the booking for ${b.memberName}? Less than 12 h before the start the credit is kept and ${lateCancelFee} is invoiced.|">
+                                <button type="submit" class="btn btn-sm btn-outline-danger">Cancel</button>
+                            </form>
+                        </div>
+                    </td>
+                </tr>
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+    <!-- Waitlist, in order -->
+    <div class="card mb-4">
+        <div class="card-header bm-card-header d-flex justify-content-between">
+            <span>Waitlist</span>
+            <span class="text-muted small">First in line is promoted when a spot opens, if they can book</span>
+        </div>
+        <div th:if="${#lists.isEmpty(waitlist)}" class="card-body text-muted">Nobody is waiting.</div>
+        <div th:unless="${#lists.isEmpty(waitlist)}" class="table-responsive">
+            <table class="table table-hover align-middle mb-0">
+                <thead>
+                <tr>
+                    <th scope="col">#</th>
+                    <th scope="col">Member</th>
+                    <th scope="col">Code</th>
+                    <th scope="col">Waiting since</th>
+                    <th scope="col"><span class="visually-hidden">Actions</span></th>
+                </tr>
+                </thead>
+                <tbody>
+                <tr th:each="b : ${waitlist}">
+                    <td><span class="badge bm-badge bm-status-WAITLISTED" th:text="|#${b.waitlistPosition}|">#1</span></td>
+                    <td>
+                        <a th:if="${memberLinks}" th:href="@{/members/{id}(id=${b.memberId})}" th:text="${b.memberName}">Name</a>
+                        <span th:unless="${memberLinks}" th:text="${b.memberName}">Name</span>
+                    </td>
+                    <td><code th:text="${b.memberCode}">MEM-0001</code></td>
+                    <td class="text-muted small" th:text="${#temporals.format(b.bookedAt, 'd MMM HH:mm')}">since</td>
+                    <td class="text-end">
+                        <form th:if="${canCancel}" th:action="@{/sessions/{s}/bookings/{b}/cancel(s=${s.id},b=${b.id})}"
+                              method="post" class="m-0"
+                              th:data-confirm="|Remove ${b.memberName} from the waitlist?|">
+                            <button type="submit" class="btn btn-sm btn-outline-danger">Remove</button>
+                        </form>
+                    </td>
+                </tr>
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+    <!-- Cancelled bookings (history) -->
+    <details th:unless="${#lists.isEmpty(cancelled)}" class="card">
+        <summary class="card-header bm-card-header" th:text="|Cancelled bookings (${#lists.size(cancelled)})|">Cancelled</summary>
+        <ul class="list-group list-group-flush">
+            <li th:each="b : ${cancelled}" class="list-group-item text-muted">
+                <span th:text="${b.memberName}">Name</span> <code th:text="${b.memberCode}">MEM-0001</code>
+            </li>
+        </ul>
+    </details>
+</div>
+</body>
+</html>

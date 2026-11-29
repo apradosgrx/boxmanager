@@ -1,0 +1,105 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org"
+      th:replace="~{fragments/layout :: layout(~{::title}, ~{::content})}">
+<head>
+    <title>New strength record &middot; BoxManager</title>
+</head>
+<body>
+<div th:fragment="content" class="row justify-content-center">
+    <div class="col-lg-8">
+        <nav aria-label="breadcrumb">
+            <ol class="breadcrumb">
+                <li class="breadcrumb-item"><a th:href="@{/performance(memberId=${form?.memberId})}">Performance</a></li>
+                <li class="breadcrumb-item active" aria-current="page">New strength record</li>
+            </ol>
+        </nav>
+        <div class="card">
+            <div class="card-header bm-card-header">
+                <span class="badge bm-badge bm-type-STRENGTH">STRENGTH</span> Lift
+            </div>
+            <div class="card-body">
+                <form th:action="@{/performance/strength}" th:object="${form}" method="post" novalidate>
+                    <div class="row g-3">
+                        <div class="col-md-6">
+                            <label for="memberId" class="form-label">Member *</label>
+                            <select th:field="*{memberId}" class="form-select" th:errorclass="is-invalid">
+                                <option value="">Choose...</option>
+                                <option th:each="m : ${members}" th:value="${m.id}"
+                                        th:text="|${m.fullName} (${m.memberCode})|">Name</option>
+                            </select>
+                            <div class="invalid-feedback" th:if="${#fields.hasErrors('memberId')}" th:errors="*{memberId}">Error</div>
+                        </div>
+                        <div class="col-md-6">
+                            <label for="coachId" class="form-label">Coach *</label>
+                            <select th:field="*{coachId}" class="form-select" th:errorclass="is-invalid">
+                                <option value="">Choose...</option>
+                                <option th:each="c : ${coaches}" th:value="${c.id}" th:text="${c.fullName}">Coach</option>
+                            </select>
+                            <div class="invalid-feedback" th:if="${#fields.hasErrors('coachId')}" th:errors="*{coachId}">Error</div>
+                        </div>
+                        <div class="col-md-6">
+                            <label for="lift" class="form-label">Lift *</label>
+                            <input type="text" th:field="*{lift}" class="form-control" th:errorclass="is-invalid"
+                                   list="lifts" placeholder="Back Squat">
+                            <datalist id="lifts">
+                                <option th:each="l : ${lifts}" th:value="${l}"></option>
+                            </datalist>
+                            <div class="invalid-feedback" th:if="${#fields.hasErrors('lift')}" th:errors="*{lift}">Error</div>
+                        </div>
+                        <div class="col-md-6">
+                            <label for="date" class="form-label">Date *</label>
+                            <input type="date" th:field="*{date}" class="form-control" th:errorclass="is-invalid"
+                                   th:max="${today}">
+                            <div class="invalid-feedback" th:if="${#fields.hasErrors('date')}" th:errors="*{date}">Error</div>
+                        </div>
+                        <div class="col-md-6">
+                            <label for="weightKg" class="form-label">Weight (kg) *</label>
+                            <input type="number" th:field="*{weightKg}" class="form-control" th:errorclass="is-invalid"
+                                   min="0.5" step="0.5">
+                            <div class="invalid-feedback" th:if="${#fields.hasErrors('weightKg')}" th:errors="*{weightKg}">Error</div>
+                        </div>
+                        <div class="col-md-6">
+                            <label for="reps" class="form-label">Reps *</label>
+                            <input type="number" th:field="*{reps}" class="form-control" th:errorclass="is-invalid"
+                                   min="1" max="100" step="1">
+                            <div class="invalid-feedback" th:if="${#fields.hasErrors('reps')}" th:errors="*{reps}">Error</div>
+                        </div>
+                    </div>
+
+                    <div class="card bm-quote mt-4">
+                        <div class="card-body py-2">
+                            <div class="bm-stat-label">Estimated 1RM (preview)</div>
+                            <div class="bm-stat-value fs-3" id="oneRepMax">—</div>
+                            <div class="bm-stat-note">
+                                Epley formula: weight × (1 + reps ÷ 30). The saved value is calculated by the server
+                                and shown in the records list.
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="mt-4">
+                        <button type="submit" class="btn btn-bm">Save strength record</button>
+                        <a th:href="@{/performance(memberId=${form?.memberId})}" class="btn btn-link">Cancel</a>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+    <script>
+        // Display only: the stored 1RM comes from StrengthRecord.estimateOneRepMax() on the server.
+        (function () {
+            var weight = document.getElementById('weightKg');
+            var reps = document.getElementById('reps');
+            var out = document.getElementById('oneRepMax');
+            function refresh() {
+                var w = parseFloat(weight.value), r = parseInt(reps.value, 10);
+                out.textContent = (w > 0 && r >= 1) ? (w * (1 + r / 30)).toFixed(2) + ' kg' : '—';
+            }
+            weight.addEventListener('input', refresh);
+            reps.addEventListener('input', refresh);
+            refresh();
+        })();
+    </script>
+</div>
+</body>
+</html>

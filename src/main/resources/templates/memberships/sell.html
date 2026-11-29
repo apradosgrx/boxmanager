@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org"
+      th:replace="~{fragments/layout :: layout(~{::title}, ~{::content})}">
+<head>
+    <title>Sell plan &middot; BoxManager</title>
+</head>
+<body>
+<div th:fragment="content" class="row justify-content-center">
+    <div class="col-lg-9">
+        <nav aria-label="breadcrumb">
+            <ol class="breadcrumb">
+                <li class="breadcrumb-item"><a th:href="@{/members}">Members</a></li>
+                <li class="breadcrumb-item"><a th:href="@{/members/{id}(id=${member.id})}" th:text="${member.memberCode}">MEM</a></li>
+                <li class="breadcrumb-item active" aria-current="page">Sell plan</li>
+            </ol>
+        </nav>
+        <h1 class="h3" th:text="|Sell a plan to ${member.fullName}|">Sell a plan</h1>
+        <p class="text-muted" th:if="${member.membership != null}">
+            The new plan replaces the current one
+            (<span th:text="${member.membership.plan.name}">plan</span>) and starts a new one-month period.
+        </p>
+
+        <form th:action="@{/members/{id}/membership(id=${member.id})}" th:object="${form}" method="post" novalidate>
+            <fieldset class="mb-3">
+                <legend class="form-label fs-6">Plan *</legend>
+                <div class="row g-3">
+                    <div class="col-md-4" th:each="p : ${plans}">
+                        <label class="card bm-plan-card h-100">
+                            <div class="card-body">
+                                <div class="form-check">
+                                    <input class="form-check-input" type="radio" th:field="*{planId}" th:value="${p.id}"
+                                           th:errorclass="is-invalid">
+                                    <span class="fw-semibold" th:text="${p.name}">Plan</span>
+                                </div>
+                                <div class="bm-stat-value fs-4 mt-2"
+                                     th:text="|€ ${#numbers.formatDecimal(p.monthlyPrice, 1, 'COMMA', 2, 'POINT')}|">€ 0</div>
+                                <div class="text-muted small"
+                                     th:text="${p.type == 'MONTHLY_UNLIMITED' ? 'Unlimited classes per month' : (p.credits == 1 ? 'One class' : p.credits + ' classes per month')}">
+                                    description
+                                </div>
+                            </div>
+                        </label>
+                    </div>
+                </div>
+                <div class="text-danger small mt-2" th:if="${#fields.hasErrors('planId')}">Choose a plan.</div>
+            </fieldset>
+
+            <div class="mb-3 col-md-4">
+                <label for="startDate" class="form-label">Start date</label>
+                <input type="date" th:field="*{startDate}" class="form-control" th:errorclass="is-invalid">
+                <div class="invalid-feedback" th:if="${#fields.hasErrors('startDate')}" th:errors="*{startDate}">Error</div>
+                <div class="form-text">The plan runs for one month. The monthly price is invoiced now.</div>
+            </div>
+
+            <button type="submit" class="btn btn-bm">Sell plan and invoice</button>
+            <a th:href="@{/members/{id}(id=${member.id})}" class="btn btn-link">Cancel</a>
+        </form>
+    </div>
+</div>
+</body>
+</html>

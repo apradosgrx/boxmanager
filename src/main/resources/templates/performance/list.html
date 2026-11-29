@@ -1,0 +1,129 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org"
+      th:replace="~{fragments/layout :: layout(~{::title}, ~{::content})}">
+<head>
+    <title>Performance &middot; BoxManager</title>
+</head>
+<body>
+<div th:fragment="content" th:with="hyroxCoach=${mySpecialty != null and mySpecialty.name() == 'HYROX'},
+                                    strengthCoach=${mySpecialty != null and mySpecialty.name() == 'STRENGTH'}">
+    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+        <h1 class="h3 mb-0">Performance</h1>
+        <!-- A coach only gets the form of their own specialty (business rule 7) -->
+        <div class="d-flex gap-2">
+            <a th:if="${hyroxCoach}" th:href="@{/performance/hyrox/new(memberId=${member?.id})}"
+               class="btn btn-bm">Add HYROX record</a>
+            <a th:if="${strengthCoach}" th:href="@{/performance/strength/new(memberId=${member?.id})}"
+               class="btn btn-bm">Add strength record</a>
+        </div>
+    </div>
+
+    <!-- Member picker -->
+    <form th:action="@{/performance}" method="get" class="row g-2 mb-4">
+        <div class="col-sm-8 col-md-6">
+            <label for="memberId" class="visually-hidden">Member</label>
+            <select id="memberId" name="memberId" class="form-select" required>
+                <option value="">Choose a member…</option>
+                <option th:each="m : ${members}" th:value="${m.id}" th:text="|${m.fullName} (${m.memberCode})|"
+                        th:selected="${member != null and m.id == member.id}">Name (MEM-0001)</option>
+            </select>
+        </div>
+        <div class="col-auto">
+            <button type="submit" class="btn btn-outline-dark">Show records</button>
+        </div>
+    </form>
+
+    <div th:if="${member == null}" class="card">
+        <div class="card-body text-muted">Choose a member to see their HYROX results and strength lifts.</div>
+    </div>
+
+    <th:block th:if="${member != null}">
+        <h2 class="h4 mb-3">
+            <span th:text="${member.fullName}">Member</span>
+            <code class="fs-6" th:text="${member.memberCode}">MEM-0001</code>
+        </h2>
+
+        <!-- HYROX results -->
+        <div class="card mb-4">
+            <div class="card-header bm-card-header d-flex justify-content-between align-items-center">
+                <span><span class="badge bm-badge bm-type-HYROX">HYROX</span> Race results</span>
+                <span class="text-muted small" th:text="|${#lists.size(hyroxRecords)} record(s)|">0</span>
+            </div>
+            <div th:if="${#lists.isEmpty(hyroxRecords)}" class="card-body text-muted">No HYROX results yet.</div>
+            <div th:unless="${#lists.isEmpty(hyroxRecords)}" class="table-responsive">
+                <table class="table align-middle mb-0">
+                    <thead>
+                    <tr>
+                        <th scope="col">Date</th>
+                        <th scope="col">Coach</th>
+                        <th scope="col" class="text-end">Runs</th>
+                        <th scope="col" class="text-end">Stations</th>
+                        <th scope="col" class="text-end">Total time</th>
+                        <th scope="col">Splits</th>
+                    </tr>
+                    </thead>
+                    <tbody>
+                    <tr th:each="r : ${hyroxRecords}">
+                        <td th:text="${#temporals.format(r.date, 'd MMM yyyy')}">date</td>
+                        <td th:text="${r.coachName}">Coach</td>
+                        <td class="text-end bm-num" th:text="${@durations.format(#aggregates.sum(r.runSplitSeconds))}">0:00</td>
+                        <td class="text-end bm-num" th:text="${@durations.format(#aggregates.sum(r.stationSeconds))}">0:00</td>
+                        <td class="text-end bm-num fw-semibold" th:text="${@durations.format(r.totalSeconds)}">1:00:00</td>
+                        <td>
+                            <details>
+                                <summary class="small">Show</summary>
+                                <table class="table table-sm mb-0 mt-2 bm-splits">
+                                    <tr th:each="i : ${#numbers.sequence(0, 7)}">
+                                        <td class="text-muted" th:text="|Run ${i + 1}|">Run 1</td>
+                                        <td class="bm-num" th:text="${@durations.format(r.runSplitSeconds[i])}">4:45</td>
+                                        <td class="text-muted" th:text="${stations[i]}">SkiErg</td>
+                                        <td class="bm-num" th:text="${@durations.format(r.stationSeconds[i])}">4:20</td>
+                                    </tr>
+                                </table>
+                            </details>
+                        </td>
+                    </tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+
+        <!-- Strength lifts -->
+        <div class="card">
+            <div class="card-header bm-card-header d-flex justify-content-between align-items-center">
+                <span><span class="badge bm-badge bm-type-STRENGTH">STRENGTH</span> Lifts</span>
+                <span class="text-muted small" th:text="|${#lists.size(strengthRecords)} record(s)|">0</span>
+            </div>
+            <div th:if="${#lists.isEmpty(strengthRecords)}" class="card-body text-muted">No strength records yet.</div>
+            <div th:unless="${#lists.isEmpty(strengthRecords)}" class="table-responsive">
+                <table class="table align-middle mb-0">
+                    <thead>
+                    <tr>
+                        <th scope="col">Date</th>
+                        <th scope="col">Lift</th>
+                        <th scope="col" class="text-end">Weight</th>
+                        <th scope="col" class="text-end">Reps</th>
+                        <th scope="col" class="text-end">Estimated 1RM</th>
+                        <th scope="col">Coach</th>
+                    </tr>
+                    </thead>
+                    <tbody>
+                    <tr th:each="r : ${strengthRecords}">
+                        <td th:text="${#temporals.format(r.date, 'd MMM yyyy')}">date</td>
+                        <td th:text="${r.lift}">Back Squat</td>
+                        <td class="text-end bm-num" th:text="|${r.weightKg.stripTrailingZeros().toPlainString()} kg|">100 kg</td>
+                        <td class="text-end bm-num" th:text="${r.reps}">5</td>
+                        <td class="text-end bm-num fw-semibold" th:text="|${r.estimatedOneRepMax} kg|">116.67 kg</td>
+                        <td th:text="${r.coachName}">Coach</td>
+                    </tr>
+                    </tbody>
+                </table>
+            </div>
+            <div th:unless="${#lists.isEmpty(strengthRecords)}" class="card-footer bg-white text-muted small">
+                Estimated 1RM uses the Epley formula: weight × (1 + reps ÷ 30).
+            </div>
+        </div>
+    </th:block>
+</div>
+</body>
+</html>

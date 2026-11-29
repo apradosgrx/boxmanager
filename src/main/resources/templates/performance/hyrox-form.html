@@ -1,0 +1,145 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org"
+      th:replace="~{fragments/layout :: layout(~{::title}, ~{::content})}">
+<head>
+    <title>New HYROX record &middot; BoxManager</title>
+</head>
+<body>
+<div th:fragment="content" class="row justify-content-center">
+    <div class="col-lg-9">
+        <nav aria-label="breadcrumb">
+            <ol class="breadcrumb">
+                <li class="breadcrumb-item"><a th:href="@{/performance(memberId=${form?.memberId})}">Performance</a></li>
+                <li class="breadcrumb-item active" aria-current="page">New HYROX record</li>
+            </ol>
+        </nav>
+        <div class="card">
+            <div class="card-header bm-card-header">
+                <span class="badge bm-badge bm-type-HYROX">HYROX</span> Race result
+            </div>
+            <div class="card-body">
+                <form th:action="@{/performance/hyrox}" th:object="${form}" method="post" novalidate>
+                    <div class="row g-3 mb-4">
+                        <div class="col-md-5">
+                            <label for="memberId" class="form-label">Member *</label>
+                            <select th:field="*{memberId}" class="form-select" th:errorclass="is-invalid">
+                                <option value="">Choose...</option>
+                                <option th:each="m : ${members}" th:value="${m.id}"
+                                        th:text="|${m.fullName} (${m.memberCode})|">Name</option>
+                            </select>
+                            <div class="invalid-feedback" th:if="${#fields.hasErrors('memberId')}" th:errors="*{memberId}">Error</div>
+                        </div>
+                        <div class="col-md-4">
+                            <label for="coachId" class="form-label">Coach *</label>
+                            <select th:field="*{coachId}" class="form-select" th:errorclass="is-invalid">
+                                <option value="">Choose...</option>
+                                <option th:each="c : ${coaches}" th:value="${c.id}" th:text="${c.fullName}">Coach</option>
+                            </select>
+                            <div class="invalid-feedback" th:if="${#fields.hasErrors('coachId')}" th:errors="*{coachId}">Error</div>
+                        </div>
+                        <div class="col-md-3">
+                            <label for="date" class="form-label">Date *</label>
+                            <input type="date" th:field="*{date}" class="form-control" th:errorclass="is-invalid"
+                                   th:max="${today}">
+                            <div class="invalid-feedback" th:if="${#fields.hasErrors('date')}" th:errors="*{date}">Error</div>
+                        </div>
+                    </div>
+
+                    <p class="text-muted small">
+                        Enter each time in <strong>seconds</strong> in race order (e.g. 285 = 4:45).
+                        The total is calculated when the record is saved.
+                    </p>
+                    <!-- Errors for a whole list (e.g. a value that is not a number); per-time errors are shown in the table -->
+                    <div th:if="${#fields.hasErrors('runSplitSeconds') or #fields.hasErrors('stationSeconds')}"
+                         class="alert alert-danger py-2" role="alert">
+                        <div th:each="err : ${#fields.errors('runSplitSeconds')}" th:text="${err}">Run error</div>
+                        <div th:each="err : ${#fields.errors('stationSeconds')}" th:text="${err}">Station error</div>
+                    </div>
+                    <div class="table-responsive">
+                        <table class="table align-middle bm-hyrox-table">
+                            <thead>
+                            <tr>
+                                <th scope="col">Run (1 km)</th>
+                                <th scope="col">Seconds</th>
+                                <th scope="col">Station</th>
+                                <th scope="col">Seconds</th>
+                            </tr>
+                            </thead>
+                            <tbody>
+                            <tr th:each="i : ${#numbers.sequence(0, 7)}">
+                                <th scope="row" th:text="|Run ${i + 1}|">Run 1</th>
+                                <td>
+                                    <div class="d-flex align-items-center gap-2">
+                                        <input type="number" min="0" step="1" class="form-control bm-seconds"
+                                               th:field="*{runSplitSeconds[__${i}__]}" th:errorclass="is-invalid"
+                                               th:attr="aria-label=|Run ${i + 1} in seconds|">
+                                        <span class="bm-seconds-hint text-muted small"></span>
+                                    </div>
+                                    <div class="text-danger small" th:if="${#fields.hasErrors('runSplitSeconds[__${i}__]')}"
+                                         th:errors="*{runSplitSeconds[__${i}__]}">Error</div>
+                                </td>
+                                <th scope="row" th:text="|${i + 1}. ${stations[i]}|">1. SkiErg</th>
+                                <td>
+                                    <div class="d-flex align-items-center gap-2">
+                                        <input type="number" min="0" step="1" class="form-control bm-seconds"
+                                               th:field="*{stationSeconds[__${i}__]}" th:errorclass="is-invalid"
+                                               th:attr="aria-label=|${stations[i]} in seconds|">
+                                        <span class="bm-seconds-hint text-muted small"></span>
+                                    </div>
+                                    <div class="text-danger small" th:if="${#fields.hasErrors('stationSeconds[__${i}__]')}"
+                                         th:errors="*{stationSeconds[__${i}__]}">Error</div>
+                                </td>
+                            </tr>
+                            </tbody>
+                            <tfoot>
+                            <tr>
+                                <th scope="row" colspan="3" class="text-end">Total (preview)</th>
+                                <td class="fw-semibold" id="hyroxTotal">—</td>
+                            </tr>
+                            </tfoot>
+                        </table>
+                    </div>
+
+                    <div class="mt-2">
+                        <button type="submit" class="btn btn-bm">Save HYROX record</button>
+                        <a th:href="@{/performance(memberId=${form?.memberId})}" class="btn btn-link">Cancel</a>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+    <script>
+        // Display only: shows each value as m:ss next to its input and a running total.
+        // The saved total comes from HyroxRecord.totalTime() on the server.
+        (function () {
+            function mmss(total) {
+                var h = Math.floor(total / 3600), m = Math.floor((total % 3600) / 60), s = total % 60;
+                var ss = (s < 10 ? '0' : '') + s;
+                return h > 0 ? h + ':' + (m < 10 ? '0' : '') + m + ':' + ss : m + ':' + ss;
+            }
+            function refresh() {
+                var sum = 0, complete = true;
+                document.querySelectorAll('.bm-seconds').forEach(function (input) {
+                    var value = parseInt(input.value, 10);
+                    var hint = input.parentElement.querySelector('.bm-seconds-hint');
+                    if (isNaN(value) || value < 0) {
+                        hint.textContent = '';
+                        complete = false;
+                    } else {
+                        hint.textContent = mmss(value);
+                        sum += value;
+                    }
+                });
+                document.getElementById('hyroxTotal').textContent = sum > 0 ? mmss(sum) + (complete ? '' : ' (incomplete)') : '—';
+            }
+            document.addEventListener('input', function (event) {
+                if (event.target.classList.contains('bm-seconds')) {
+                    refresh();
+                }
+            });
+            refresh();
+        })();
+    </script>
+</div>
+</body>
+</html>

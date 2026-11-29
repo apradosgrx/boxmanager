@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org"
+      th:replace="~{fragments/layout :: layout(~{::title}, ~{::content})}">
+<head>
+    <title>Billing &middot; BoxManager</title>
+</head>
+<body>
+<div th:fragment="content">
+    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+        <h1 class="h3 mb-0">Invoices</h1>
+        <div class="text-end">
+            <div class="bm-stat-label">Outstanding (shown)</div>
+            <div class="fs-4 fw-bold" th:text="|€ ${#numbers.formatDecimal(outstandingShown, 1, 'COMMA', 2, 'POINT')}|">€ 0.00</div>
+        </div>
+    </div>
+
+    <!-- Filters: ALL, OPEN (something left to pay), OVERDUE (unpaid after the due date), PAID -->
+    <ul class="nav nav-pills mb-3" aria-label="Filter invoices">
+        <li class="nav-item" th:each="f : ${filters}">
+            <a class="nav-link bm-pill" th:href="@{/billing(filter=${f})}" th:classappend="${f == filter} ? 'active'"
+               th:attr="aria-current=${f == filter} ? 'page' : null"
+               th:text="${#strings.capitalize(#strings.toLowerCase(f.name()))}">All</a>
+        </li>
+    </ul>
+
+    <div class="card">
+        <div class="table-responsive">
+            <table class="table table-hover align-middle mb-0">
+                <thead>
+                <tr>
+                    <th scope="col">Code</th>
+                    <th scope="col">Member</th>
+                    <th scope="col">Issued</th>
+                    <th scope="col">Due</th>
+                    <th scope="col" class="text-end">Amount</th>
+                    <th scope="col" class="text-end">Paid</th>
+                    <th scope="col" class="text-end">Outstanding</th>
+                    <th scope="col">Status</th>
+                    <th scope="col"><span class="visually-hidden">Actions</span></th>
+                </tr>
+                </thead>
+                <tbody>
+                <tr th:each="inv : ${invoices}">
+                    <td><code th:text="${inv.code}">INV-00001</code></td>
+                    <td>
+                        <span th:text="${inv.memberName}">Name</span>
+                        <span class="text-muted small" th:text="${inv.memberCode}">MEM-0001</span>
+                    </td>
+                    <td th:text="${#temporals.format(inv.issueDate, 'd MMM yyyy')}">issued</td>
+                    <td th:text="${#temporals.format(inv.dueDate, 'd MMM yyyy')}"
+                        th:classappend="${inv.overdue} ? 'text-danger fw-semibold'">due</td>
+                    <td class="text-end" th:text="|€ ${#numbers.formatDecimal(inv.amount, 1, 'COMMA', 2, 'POINT')}|">€</td>
+                    <td class="text-end" th:text="|€ ${#numbers.formatDecimal(inv.paid, 1, 'COMMA', 2, 'POINT')}|">€</td>
+                    <td class="text-end fw-semibold" th:text="|€ ${#numbers.formatDecimal(inv.outstanding, 1, 'COMMA', 2, 'POINT')}|">€</td>
+                    <td><th:block th:replace="~{fragments/components :: invoiceStatus(${inv})}">Open</th:block></td>
+                    <td class="text-end">
+                        <a th:href="@{/billing/invoices/{id}(id=${inv.id})}" class="btn btn-sm btn-outline-dark"
+                           th:text="${inv.outstanding.signum() > 0} ? 'Record payment' : 'Open'">Open</a>
+                    </td>
+                </tr>
+                <tr th:if="${#lists.isEmpty(invoices)}">
+                    <td colspan="9" class="text-center text-muted py-4">No invoices match this filter.</td>
+                </tr>
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+</body>
+</html>

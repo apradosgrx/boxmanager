@@ -1,0 +1,17 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org"
+      th:replace="~{fragments/layout :: layout(~{::title}, ~{::content})}">
+<head>
+    <title>Access denied &middot; BoxManager</title>
+</head>
+<body>
+<div th:fragment="content" class="bm-error-page text-center">
+    <div class="bm-error-code">403</div>
+    <h1 class="h3">Access denied</h1>
+    <p class="text-muted" th:text="${message != null ? message : 'Your role cannot open this page or perform this action.'}">
+        Your role cannot open this page or perform this action.
+    </p>
+    <a th:href="@{/dashboard}" class="btn btn-bm">Back to the dashboard</a>
+</div>
+</body>
+</html>

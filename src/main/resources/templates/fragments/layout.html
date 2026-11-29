@@ -1,0 +1,94 @@
+<!DOCTYPE html>
+<!--
+  Shared layout. A page uses it like this:
+    <html th:replace="~{fragments/layout :: layout(~{::title}, ~{::content})}">
+  and defines <title> and an element with th:fragment="content".
+-->
+<html lang="en" th:fragment="layout(title, content)"
+      xmlns:th="http://www.thymeleaf.org"
+      xmlns:sec="http://www.thymeleaf.org/extras/spring-security">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title th:replace="${title}">BoxManager</title>
+    <link rel="icon" type="image/svg+xml" th:href="@{/images/logo.svg}">
+    <!-- Bootstrap is served locally from the WebJar, so the UI also works offline -->
+    <link rel="stylesheet" th:href="@{/webjars/bootstrap/css/bootstrap.min.css}">
+    <link rel="stylesheet" th:href="@{/css/boxmanager.css}">
+</head>
+<body class="d-flex flex-column min-vh-100">
+
+<header>
+    <nav class="navbar navbar-expand-lg bm-navbar" data-bs-theme="dark" aria-label="Main navigation">
+        <div class="container-fluid">
+            <a class="navbar-brand bm-brand" th:href="@{/dashboard}">
+                <img th:src="@{/images/logo.svg}" alt="" width="30" height="30">
+                <span>BoxManager</span>
+            </a>
+            <th:block sec:authorize="isAuthenticated()">
+                <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#mainNav"
+                        aria-controls="mainNav" aria-expanded="false" aria-label="Toggle navigation">
+                    <span class="navbar-toggler-icon"></span>
+                </button>
+                <div class="collapse navbar-collapse" id="mainNav">
+                    <!-- Only the pages the logged-in role may use (see WebPage) -->
+                    <ul class="navbar-nav me-auto">
+                        <li class="nav-item" th:each="page : ${@navigation.menu()}">
+                            <a class="nav-link" th:href="@{${page.path}}" th:text="${page.label}"
+                               th:classappend="${currentPath != null and #strings.startsWith(currentPath, page.path)} ? 'active'">Page</a>
+                        </li>
+                    </ul>
+                    <div class="d-flex align-items-center gap-3">
+                        <span class="navbar-text bm-user">
+                            <span sec:authentication="principal.displayName">User</span>
+                            <span class="badge bm-role-badge" sec:authentication="principal.role">ROLE</span>
+                        </span>
+                        <form th:action="@{/logout}" method="post" class="m-0">
+                            <button type="submit" class="btn btn-sm btn-outline-light">Log out</button>
+                        </form>
+                    </div>
+                </div>
+            </th:block>
+        </div>
+    </nav>
+</header>
+
+<main class="container py-4 flex-grow-1">
+    <!-- Flash messages: green after a successful action, amber for "done, but note this" (e.g. waitlisted),
+         red when a business rule blocked it -->
+    <div th:if="${successMessage}" class="alert alert-success alert-dismissible fade show" role="alert">
+        <span th:text="${successMessage}">Saved.</span>
+        <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
+    </div>
+    <div th:if="${warningMessage}" class="alert alert-warning alert-dismissible fade show" role="alert">
+        <span th:text="${warningMessage}">Added to the waitlist.</span>
+        <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
+    </div>
+    <div th:if="${errorMessage}" class="alert alert-danger alert-dismissible fade show" role="alert">
+        <span th:text="${errorMessage}">Something was not allowed.</span>
+        <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
+    </div>
+
+    <th:block th:replace="${content}">Page content</th:block>
+</main>
+
+<footer class="bm-footer mt-auto py-3">
+    <div class="container d-flex justify-content-between small">
+        <span>BoxManager &middot; HYROX &amp; strength training</span>
+        <a th:href="@{/swagger-ui.html}">REST API (Swagger)</a>
+    </div>
+</footer>
+
+<script th:src="@{/webjars/bootstrap/js/bootstrap.bundle.min.js}"></script>
+<script>
+    // Forms with data-confirm="..." ask before submitting (the text may contain member names, so it is
+    // kept in a data attribute instead of inline JavaScript).
+    document.addEventListener('submit', function (event) {
+        var message = event.target.getAttribute('data-confirm');
+        if (message && !window.confirm(message)) {
+            event.preventDefault();
+        }
+    });
+</script>
+</body>
+</html>

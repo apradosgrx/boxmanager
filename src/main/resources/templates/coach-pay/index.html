@@ -1,0 +1,122 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org"
+      th:replace="~{fragments/layout :: layout(~{::title}, ~{::content})}">
+<head>
+    <title>Coach pay &middot; BoxManager</title>
+</head>
+<body>
+<div th:fragment="content">
+    <h1 class="h3 mb-3">Coach pay</h1>
+
+    <div class="card mb-4">
+        <div class="card-header bm-card-header">Calculate</div>
+        <div class="card-body">
+            <form th:action="@{/coach-pay}" th:object="${form}" method="post" novalidate>
+                <div class="row g-3">
+                    <!-- Pay rule (Strategy pattern): PER_CLASS = fixed fee per class, PER_ATTENDEE = fee × attendees -->
+                    <div class="col-lg-4">
+                        <span class="form-label d-block">Pay rule *</span>
+                        <div class="form-check" th:each="t : ${ruleTypes}">
+                            <input class="form-check-input" type="radio" th:field="*{ruleType}" th:value="${t}"
+                                   th:errorclass="is-invalid">
+                            <label class="form-check-label" th:for="${#ids.prev('ruleType')}"
+                                   th:text="${t.name() == 'PER_CLASS'} ? 'Per class (fixed fee per class)' : 'Per attendee (fee × attendees)'">Rule</label>
+                        </div>
+                        <div class="text-danger small" th:if="${#fields.hasErrors('ruleType')}" th:errors="*{ruleType}">Error</div>
+                    </div>
+                    <div class="col-sm-6 col-lg-2">
+                        <label for="rate" class="form-label">Rate (€) *</label>
+                        <input type="number" th:field="*{rate}" class="form-control" th:errorclass="is-invalid"
+                               step="0.01">
+                        <div class="invalid-feedback" th:if="${#fields.hasErrors('rate')}" th:errors="*{rate}">Error</div>
+                    </div>
+                    <div class="col-sm-6 col-lg-6">
+                        <label for="coachId" class="form-label">Coach *</label>
+                        <select th:field="*{coachId}" class="form-select" th:errorclass="is-invalid">
+                            <option value="">Choose...</option>
+                            <option th:each="c : ${coaches}" th:value="${c.id}"
+                                    th:text="|${c.fullName} (${c.specialty})|">Coach</option>
+                        </select>
+                        <div class="invalid-feedback" th:if="${#fields.hasErrors('coachId')}" th:errors="*{coachId}">Error</div>
+                    </div>
+                    <div class="col-sm-6 col-lg-3">
+                        <label for="from" class="form-label">From *</label>
+                        <input type="date" th:field="*{from}" class="form-control" th:errorclass="is-invalid">
+                        <div class="invalid-feedback" th:if="${#fields.hasErrors('from')}" th:errors="*{from}">Error</div>
+                    </div>
+                    <div class="col-sm-6 col-lg-3">
+                        <label for="to" class="form-label">To *</label>
+                        <input type="date" th:field="*{to}" class="form-control" th:errorclass="is-invalid">
+                        <div class="invalid-feedback" th:if="${#fields.hasErrors('to')}" th:errors="*{to}">Error</div>
+                    </div>
+                    <div class="col-lg-6 d-flex align-items-end">
+                        <button type="submit" class="btn btn-bm">Calculate pay</button>
+                    </div>
+                </div>
+                <p class="text-muted small mt-3 mb-0">
+                    Only sessions that are <strong>completed</strong> and whose <strong>attendance is confirmed</strong>
+                    by the coach are paid. Other sessions in the range are shown greyed out with the reason.
+                    The rate must be more than zero.
+                </p>
+            </form>
+        </div>
+    </div>
+
+    <!-- Result -->
+    <div th:if="${report != null}" class="card"
+         th:with="perAttendee=${report.ruleType.name() == 'PER_ATTENDEE'},
+                  eligibleCount=${#lists.size(report.lines.?[eligible])}">
+        <div class="card-header bm-card-header d-flex flex-wrap justify-content-between align-items-center gap-2">
+            <span>
+                <span th:text="${report.coachName}">Coach</span> ·
+                <span th:text="${perAttendee} ? 'Per attendee' : 'Per class'">rule</span>
+                <span th:text="|€ ${#numbers.formatDecimal(report.rate, 1, 'COMMA', 2, 'POINT')}|">€ 3.00</span> ·
+                <span th:text="|${#temporals.format(form.from, 'd MMM yyyy')} – ${#temporals.format(form.to, 'd MMM yyyy')}|">range</span>
+            </span>
+            <span class="text-muted small"
+                  th:text="|${eligibleCount} of ${#lists.size(report.lines)} session(s) eligible|">0 of 0</span>
+        </div>
+        <div th:if="${#lists.isEmpty(report.lines)}" class="card-body text-muted">
+            This coach has no sessions in this date range.
+        </div>
+        <div th:unless="${#lists.isEmpty(report.lines)}" class="table-responsive">
+            <table class="table align-middle mb-0">
+                <thead>
+                <tr>
+                    <th scope="col">Session</th>
+                    <th scope="col">Type</th>
+                    <th scope="col">Status</th>
+                    <th scope="col" class="text-end">Attended</th>
+                    <th scope="col">Calculation</th>
+                    <th scope="col" class="text-end">Amount</th>
+                </tr>
+                </thead>
+                <tbody>
+                <tr th:each="l : ${report.lines}" th:classappend="${!l.eligible} ? 'bm-row-muted'">
+                    <td th:text="${#temporals.format(l.start, 'EEE d MMM HH:mm')}">Mon 1 Jun 18:00</td>
+                    <td><span th:replace="~{fragments/components :: badge('type', ${l.type})}">HYROX</span></td>
+                    <td><span th:replace="~{fragments/components :: badge('status', ${l.status})}">COMPLETED</span></td>
+                    <td class="text-end" th:text="${l.attendedCount}">0</td>
+                    <td>
+                        <span th:if="${l.eligible and perAttendee}"
+                              th:text="|${l.attendedCount} × € ${#numbers.formatDecimal(report.rate, 1, 'COMMA', 2, 'POINT')}|">4 × € 3.00</span>
+                        <span th:if="${l.eligible and !perAttendee}"
+                              th:text="|1 class × € ${#numbers.formatDecimal(report.rate, 1, 'COMMA', 2, 'POINT')}|">1 class × € 45.00</span>
+                        <span th:unless="${l.eligible}" class="fst-italic" th:text="|Not paid: ${l.reason}|">Not paid: reason</span>
+                    </td>
+                    <td class="text-end" th:text="|€ ${#numbers.formatDecimal(l.amount, 1, 'COMMA', 2, 'POINT')}|">€ 0.00</td>
+                </tr>
+                </tbody>
+                <tfoot>
+                <tr class="bm-total-row">
+                    <th scope="row" colspan="5" class="text-end">Total to pay</th>
+                    <td class="text-end fw-bold fs-5"
+                        th:text="|€ ${#numbers.formatDecimal(report.total, 1, 'COMMA', 2, 'POINT')}|">€ 0.00</td>
+                </tr>
+                </tfoot>
+            </table>
+        </div>
+    </div>
+</div>
+</body>
+</html>

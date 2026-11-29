@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org"
+      th:replace="~{fragments/layout :: layout(~{::title}, ~{::content})}">
+<head>
+    <title>Sign in &middot; BoxManager</title>
+</head>
+<body>
+<div th:fragment="content" class="row justify-content-center">
+    <div class="col-md-6 col-lg-4">
+        <div class="card bm-login-card shadow-sm">
+            <div class="card-body p-4">
+                <div class="text-center mb-4">
+                    <img th:src="@{/images/logo.svg}" alt="BoxManager logo" width="56" height="56">
+                    <h1 class="h4 mt-2 mb-0">Sign in to BoxManager</h1>
+                    <p class="text-muted small mb-0">HYROX &amp; strength gym management</p>
+                </div>
+
+                <div th:if="${param.error}" class="alert alert-danger py-2" role="alert">
+                    Invalid username or password.
+                </div>
+                <div th:if="${param.logout}" class="alert alert-success py-2" role="alert">
+                    You have been logged out.
+                </div>
+
+                <form th:action="@{/login}" method="post" novalidate>
+                    <div class="mb-3">
+                        <label for="username" class="form-label">Username</label>
+                        <input type="text" id="username" name="username" class="form-control"
+                               autocomplete="username" required autofocus>
+                    </div>
+                    <div class="mb-3">
+                        <label for="password" class="form-label">Password</label>
+                        <input type="password" id="password" name="password" class="form-control"
+                               autocomplete="current-password" required>
+                    </div>
+                    <button type="submit" class="btn btn-bm w-100">Sign in</button>
+                </form>
+            </div>
+        </div>
+
+        <!-- Demo only (boxmanager.ui.show-demo-accounts): one sample user per role -->
+        <details th:if="${showDemoAccounts}" class="bm-demo-accounts mt-3">
+            <summary>Demo accounts (password = username + 123)</summary>
+            <table class="table table-sm mb-0 mt-2">
+                <thead><tr><th>Username</th><th>Role</th></tr></thead>
+                <tbody>
+                <tr><td><code>reception</code></td><td>Receptionist</td></tr>
+                <tr><td><code>hyroxcoach</code></td><td>HYROX coach</td></tr>
+                <tr><td><code>strengthcoach</code></td><td>Strength coach</td></tr>
+                <tr><td><code>finance</code></td><td>Finance</td></tr>
+                <tr><td><code>admin</code></td><td>System admin</td></tr>
+                </tbody>
+            </table>
+        </details>
+    </div>
+</div>
+</body>
+</html>

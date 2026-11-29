@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org"
+      th:replace="~{fragments/layout :: layout(~{::title}, ~{::content})}">
+<head>
+    <title>Upgrade plan &middot; BoxManager</title>
+</head>
+<body>
+<div th:fragment="content" class="row justify-content-center" th:with="current=${member.membership.plan}">
+    <div class="col-lg-9">
+        <nav aria-label="breadcrumb">
+            <ol class="breadcrumb">
+                <li class="breadcrumb-item"><a th:href="@{/members}">Members</a></li>
+                <li class="breadcrumb-item"><a th:href="@{/members/{id}(id=${member.id})}" th:text="${member.memberCode}">MEM</a></li>
+                <li class="breadcrumb-item active" aria-current="page">Upgrade plan</li>
+            </ol>
+        </nav>
+        <h1 class="h3" th:text="|Upgrade plan for ${member.fullName}|">Upgrade plan</h1>
+        <p class="text-muted">
+            Current plan: <strong th:text="${current.name}">plan</strong>
+            (<span th:text="|€ ${#numbers.formatDecimal(current.monthlyPrice, 1, 'COMMA', 2, 'POINT')}|">€</span> / month),
+            valid until <span th:text="${#temporals.format(member.membership.endDate, 'd MMM yyyy')}">date</span>.
+        </p>
+
+        <!-- Step 1: choose the new plan -->
+        <div th:if="${newPlan == null}" class="row g-3">
+            <div class="col-md-4" th:each="p : ${plans}" th:unless="${p.id == current.id}">
+                <div class="card h-100">
+                    <div class="card-body">
+                        <div class="fw-semibold" th:text="${p.name}">Plan</div>
+                        <div class="bm-stat-value fs-4"
+                             th:text="|€ ${#numbers.formatDecimal(p.monthlyPrice, 1, 'COMMA', 2, 'POINT')}|">€</div>
+                        <a th:href="@{/members/{id}/membership/upgrade(id=${member.id},newPlanId=${p.id})}"
+                           class="btn btn-outline-dark btn-sm mt-2">See prorated charge</a>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Step 2: show the charge, then confirm -->
+        <div th:if="${newPlan != null}" class="card bm-quote">
+            <div class="card-body">
+                <div class="row align-items-center g-3">
+                    <div class="col-md-4">
+                        <div class="bm-stat-label">From</div>
+                        <div class="fw-semibold" th:text="${current.name}">plan</div>
+                    </div>
+                    <div class="col-md-4">
+                        <div class="bm-stat-label">To</div>
+                        <div class="fw-semibold" th:text="|${newPlan.name} (€ ${#numbers.formatDecimal(newPlan.monthlyPrice, 1, 'COMMA', 2, 'POINT')} / month)|">plan</div>
+                    </div>
+                    <div class="col-md-4">
+                        <div class="bm-stat-label">Prorated charge</div>
+                        <div class="bm-stat-value" th:text="|€ ${#numbers.formatDecimal(charge, 1, 'COMMA', 2, 'POINT')}|">€ 45.00</div>
+                    </div>
+                </div>
+                <p class="text-muted small mt-3 mb-3">
+                    Charge = new monthly price × days left in this period ÷ days in the month, rounded to cents
+                    (e.g. €90 with 15 of 30 days left = €45.00). It is invoiced when you confirm.
+                </p>
+                <form th:action="@{/members/{id}/membership/upgrade(id=${member.id})}" th:object="${form}" method="post" class="d-flex gap-2">
+                    <input type="hidden" th:field="*{newPlanId}">
+                    <button type="submit" class="btn btn-bm">Confirm upgrade</button>
+                    <a th:href="@{/members/{id}/membership/upgrade(id=${member.id})}" class="btn btn-outline-secondary">Choose another plan</a>
+                    <a th:href="@{/members/{id}(id=${member.id})}" class="btn btn-link">Cancel</a>
+                </form>
+            </div>
+        </div>
+    </div>
+</div>
+</body>
+</html>

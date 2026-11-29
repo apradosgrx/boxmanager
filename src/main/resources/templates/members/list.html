@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org"
+      th:replace="~{fragments/layout :: layout(~{::title}, ~{::content})}">
+<head>
+    <title>Members &middot; BoxManager</title>
+</head>
+<body>
+<div th:fragment="content">
+    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+        <h1 class="h3 mb-0">Members</h1>
+        <a th:href="@{/members/new}" class="btn btn-bm">Register member</a>
+    </div>
+
+    <form th:action="@{/members}" method="get" class="row g-2 mb-3" role="search">
+        <div class="col-sm-8 col-md-6">
+            <label for="q" class="visually-hidden">Search members</label>
+            <input id="q" name="q" type="search" class="form-control" th:value="${q}"
+                   placeholder="Search by name or member code (e.g. MEM-0003)">
+        </div>
+        <div class="col-auto">
+            <button type="submit" class="btn btn-outline-dark">Search</button>
+        </div>
+        <div class="col-auto" th:if="${q}">
+            <a th:href="@{/members}" class="btn btn-link">Clear</a>
+        </div>
+    </form>
+
+    <div class="card">
+        <div class="table-responsive">
+            <table class="table table-hover align-middle mb-0">
+                <thead>
+                <tr>
+                    <th scope="col">Code</th>
+                    <th scope="col">Name</th>
+                    <th scope="col">Email</th>
+                    <th scope="col">Phone</th>
+                    <th scope="col">Plan</th>
+                    <th scope="col">Status</th>
+                    <th scope="col"><span class="visually-hidden">Actions</span></th>
+                </tr>
+                </thead>
+                <tbody>
+                <tr th:each="m : ${members}">
+                    <td><code th:text="${m.memberCode}">MEM-0001</code></td>
+                    <td th:text="${m.fullName}">Name</td>
+                    <td th:text="${m.email}">email</td>
+                    <td th:text="${#strings.isEmpty(m.phone) ? '—' : m.phone}">phone</td>
+                    <td th:text="${m.membership != null ? m.membership.plan.name : '—'}">Plan</td>
+                    <td>
+                        <span th:if="${m.membership == null}" class="badge text-bg-light">No plan</span>
+                        <span th:if="${m.membership != null and m.membership.frozen}" class="badge text-bg-secondary">Frozen</span>
+                        <span th:if="${m.membership != null and !m.membership.frozen}" class="badge text-bg-success">Active</span>
+                    </td>
+                    <td class="text-end">
+                        <a th:href="@{/members/{id}(id=${m.id})}" class="btn btn-sm btn-outline-dark">Open</a>
+                    </td>
+                </tr>
+                <tr th:if="${#lists.isEmpty(members)}">
+                    <td colspan="7" class="text-center text-muted py-4">No members found.</td>
+                </tr>
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+</body>
+</html>

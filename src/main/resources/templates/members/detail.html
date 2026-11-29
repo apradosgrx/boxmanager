@@ -1,0 +1,164 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org"
+      th:replace="~{fragments/layout :: layout(~{::title}, ~{::content})}">
+<head>
+    <title>Member &middot; BoxManager</title>
+</head>
+<body>
+<div th:fragment="content" th:with="ms=${member.membership}">
+    <nav aria-label="breadcrumb">
+        <ol class="breadcrumb">
+            <li class="breadcrumb-item"><a th:href="@{/members}">Members</a></li>
+            <li class="breadcrumb-item active" aria-current="page" th:text="${member.memberCode}">MEM-0001</li>
+        </ol>
+    </nav>
+
+    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-4">
+        <div>
+            <h1 class="h3 mb-0" th:text="${member.fullName}">Member name</h1>
+            <code th:text="${member.memberCode}">MEM-0001</code>
+            <span class="text-muted ms-2" th:text="${member.email}">email</span>
+            <span class="text-muted ms-2" th:unless="${#strings.isEmpty(member.phone)}" th:text="${member.phone}">phone</span>
+        </div>
+    </div>
+
+    <div class="row g-3 mb-4">
+        <!-- Membership -->
+        <div class="col-lg-7">
+            <div class="card h-100">
+                <div class="card-header bm-card-header d-flex justify-content-between align-items-center">
+                    <span>Membership</span>
+                    <span th:if="${ms != null and ms.frozen}" class="badge text-bg-secondary">Frozen</span>
+                    <span th:if="${ms != null and !ms.frozen}" class="badge text-bg-success">Active</span>
+                </div>
+                <div class="card-body">
+                    <div th:if="${ms == null}">
+                        <p class="text-muted">This member has no plan yet, so they cannot book classes.</p>
+                        <a th:href="@{/members/{id}/membership/new(id=${member.id})}" class="btn btn-bm">Sell a plan</a>
+                    </div>
+                    <div th:if="${ms != null}">
+                        <dl class="row mb-3">
+                            <dt class="col-sm-4">Plan</dt>
+                            <dd class="col-sm-8">
+                                <span th:text="${ms.plan.name}">Plan</span>
+                                (<span th:text="|€ ${#numbers.formatDecimal(ms.plan.monthlyPrice, 1, 'COMMA', 2, 'POINT')}|">€ 0.00</span> / month)
+                            </dd>
+                            <dt class="col-sm-4">Valid</dt>
+                            <dd class="col-sm-8" th:text="|${#temporals.format(ms.startDate, 'd MMM yyyy')} – ${#temporals.format(ms.endDate, 'd MMM yyyy')}|">dates</dd>
+                            <dt class="col-sm-4">Classes used</dt>
+                            <dd class="col-sm-8">
+                                <span th:text="${ms.classesUsed}">0</span>
+                                <span th:if="${ms.plan.credits != null}" th:text="|of ${ms.plan.credits}|">of 10</span>
+                            </dd>
+                            <dt class="col-sm-4">Can book</dt>
+                            <dd class="col-sm-8">
+                                <span th:if="${ms.quotaLeft and !ms.frozen}" class="text-success">Yes</span>
+                                <span th:unless="${ms.quotaLeft and !ms.frozen}" class="text-danger"
+                                      th:text="${ms.frozen ? 'No: membership is frozen' : 'No: no credits left'}">No</span>
+                            </dd>
+                        </dl>
+                        <div class="d-flex flex-wrap gap-2">
+                            <a th:href="@{/members/{id}/membership/upgrade(id=${member.id})}" class="btn btn-bm">Upgrade plan</a>
+                            <form th:unless="${ms.frozen}" th:action="@{/members/{id}/membership/freeze(id=${member.id})}"
+                                  method="post" class="m-0"
+                                  onsubmit="return confirm('Freeze this membership? The member will not be able to book.');">
+                                <button type="submit" class="btn btn-outline-secondary">Freeze</button>
+                            </form>
+                            <form th:if="${ms.frozen}" th:action="@{/members/{id}/membership/unfreeze(id=${member.id})}"
+                                  method="post" class="m-0">
+                                <button type="submit" class="btn btn-outline-success">Unfreeze</button>
+                            </form>
+                            <a th:href="@{/members/{id}/membership/new(id=${member.id})}" class="btn btn-link">Sell a new plan</a>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Balance -->
+        <div class="col-lg-5" th:with="outstanding=${#lists.isEmpty(invoices) ? 0 : #aggregates.sum(invoices.![outstanding])},
+                                         overdueCount=${#lists.size(invoices.?[overdue])}">
+            <div class="card h-100">
+                <div class="card-header bm-card-header">Balance</div>
+                <div class="card-body">
+                    <div class="bm-stat-label">Outstanding on invoices</div>
+                    <div class="bm-stat-value" th:classappend="${overdueCount > 0} ? 'text-danger'"
+                         th:text="|€ ${#numbers.formatDecimal(outstanding, 1, 'COMMA', 2, 'POINT')}|">€ 0.00</div>
+                    <div th:if="${overdueCount > 0}" class="alert alert-danger py-2 mt-2 mb-2" role="alert">
+                        <span th:text="|${overdueCount} overdue invoice(s): this member cannot book until it is paid.|">Overdue</span>
+                    </div>
+                    <div class="text-muted small mt-2">
+                        Account credit:
+                        <span th:text="|€ ${#numbers.formatDecimal(member.balance, 1, 'COMMA', 2, 'POINT')}|">€ 0.00</span>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Bookings -->
+    <div class="card mb-4">
+        <div class="card-header bm-card-header">Bookings</div>
+        <div th:if="${#lists.isEmpty(bookings)}" class="card-body text-muted">No bookings yet.</div>
+        <div th:unless="${#lists.isEmpty(bookings)}" class="table-responsive">
+            <table class="table table-hover align-middle mb-0">
+                <thead>
+                <tr>
+                    <th scope="col">Class</th>
+                    <th scope="col">Type</th>
+                    <th scope="col">Status</th>
+                    <th scope="col">Waitlist</th>
+                    <th scope="col">Booked at</th>
+                    <th scope="col"><span class="visually-hidden">Actions</span></th>
+                </tr>
+                </thead>
+                <tbody>
+                <tr th:each="b : ${bookings}">
+                    <td th:text="${#temporals.format(b.sessionStart, 'EEE d MMM HH:mm')}">Mon 1 Jun 18:00</td>
+                    <td><span th:replace="~{fragments/components :: badge('type', ${b.sessionType})}">HYROX</span></td>
+                    <td><span th:replace="~{fragments/components :: badge('status', ${b.status})}">BOOKED</span></td>
+                    <td th:text="${b.waitlistPosition != null ? '#' + b.waitlistPosition : '—'}">—</td>
+                    <td class="text-muted small" th:text="${#temporals.format(b.bookedAt, 'd MMM HH:mm')}">booked</td>
+                    <td class="text-end">
+                        <a th:href="@{/sessions/{id}(id=${b.sessionId})}" class="btn btn-sm btn-outline-dark">Session</a>
+                    </td>
+                </tr>
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+    <!-- Invoices -->
+    <div class="card">
+        <div class="card-header bm-card-header">Invoices</div>
+        <div th:if="${#lists.isEmpty(invoices)}" class="card-body text-muted">No invoices.</div>
+        <div th:unless="${#lists.isEmpty(invoices)}" class="table-responsive">
+            <table class="table align-middle mb-0">
+                <thead>
+                <tr>
+                    <th scope="col">Code</th>
+                    <th scope="col">Issued</th>
+                    <th scope="col">Due</th>
+                    <th scope="col" class="text-end">Amount</th>
+                    <th scope="col" class="text-end">Paid</th>
+                    <th scope="col" class="text-end">Outstanding</th>
+                    <th scope="col">Status</th>
+                </tr>
+                </thead>
+                <tbody>
+                <tr th:each="inv : ${invoices}">
+                    <td><code th:text="${inv.code}">INV-00001</code></td>
+                    <td th:text="${#temporals.format(inv.issueDate, 'd MMM yyyy')}">issued</td>
+                    <td th:text="${#temporals.format(inv.dueDate, 'd MMM yyyy')}">due</td>
+                    <td class="text-end" th:text="|€ ${#numbers.formatDecimal(inv.amount, 1, 'COMMA', 2, 'POINT')}|">€</td>
+                    <td class="text-end" th:text="|€ ${#numbers.formatDecimal(inv.paid, 1, 'COMMA', 2, 'POINT')}|">€</td>
+                    <td class="text-end" th:text="|€ ${#numbers.formatDecimal(inv.outstanding, 1, 'COMMA', 2, 'POINT')}|">€</td>
+                    <td><th:block th:replace="~{fragments/components :: invoiceStatus(${inv})}">Open</th:block></td>
+                </tr>
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+</body>
+</html>

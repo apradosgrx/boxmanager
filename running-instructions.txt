@@ -1,0 +1,56 @@
+BOXMANAGER - RUNNING INSTRUCTIONS
+=================================
+
+1. REQUIREMENTS
+   - Java 21 (JDK). Check with:   java -version
+   - Nothing else: no database to install, no configuration file to edit.
+     (Maven is included in the project as the "mvnw" wrapper.)
+
+2. BUILD THE JAR (from the project folder)
+   macOS / Linux:   ./mvnw clean package
+   Windows:         mvnw.cmd clean package
+
+   This compiles the code, runs all tests and creates:
+       target/boxmanager-1.0.0.jar
+
+   (If you already have the JAR, skip this step.)
+
+3. RUN
+   java -jar target/boxmanager-1.0.0.jar
+
+   Wait for the line "Started BoxManagerApplication" in the console (a few seconds).
+   The sample data is loaded right after it; the console then lists the user accounts.
+
+4. OPEN
+   Web interface:   http://localhost:8080
+   Swagger (API):   http://localhost:8080/swagger-ui.html
+   Port: 8080
+
+5. LOGIN (one account per role, sample data)
+   Role                  Username         Password            API X-User-Id
+   Receptionist          reception        reception123        1
+   HYROX coach           hyroxcoach       hyroxcoach123       2
+   Strength coach        strengthcoach    strengthcoach123    3
+   Finance               finance          finance123          4
+   System administrator  admin            admin123            5
+
+6. DATABASE
+   H2 in-memory database, configured automatically. No setup needed.
+   The sample data is created at every start and deleted when the application stops,
+   so every run starts from the same state.
+
+7. RUN THE TESTS
+   ./mvnw test            (Windows: mvnw.cmd test)
+   Coverage report: target/site/jacoco/index.html
+
+8. STOP
+   Press Ctrl+C in the console where the JAR is running.
+
+TROUBLESHOOTING
+   - "Port 8080 was already in use": stop the other program, or run on another port:
+         java -jar target/boxmanager-1.0.0.jar --server.port=8081
+     and open http://localhost:8081
+   - "UnsupportedClassVersionError": the java command is older than Java 21.
+     Install JDK 21 or point JAVA_HOME / PATH to it.
+   - A login fails right after starting: wait until the console shows the user accounts
+     (the sample data is loaded just after "Started BoxManagerApplication").

@@ -1,0 +1,88 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org"
+      th:replace="~{fragments/layout :: layout(~{::title}, ~{::content})}">
+<head>
+    <title>Dashboard &middot; BoxManager</title>
+</head>
+<body>
+<div th:fragment="content">
+    <div class="d-flex flex-wrap justify-content-between align-items-baseline mb-4">
+        <h1 class="h3 mb-0">Dashboard</h1>
+        <span class="text-muted" th:text="${#temporals.format(today, 'EEEE d MMMM yyyy')}">Monday 1 June 2026</span>
+    </div>
+
+    <div class="row g-3 mb-4">
+        <div class="col-sm-6 col-xl-3">
+            <div class="card bm-stat h-100">
+                <div class="card-body">
+                    <div class="bm-stat-label">Registered members</div>
+                    <div class="bm-stat-value" th:text="${dashboard.memberCount}">0</div>
+                </div>
+            </div>
+        </div>
+        <div class="col-sm-6 col-xl-3">
+            <div class="card bm-stat h-100">
+                <div class="card-body">
+                    <div class="bm-stat-label">Today's sessions</div>
+                    <div class="bm-stat-value" th:text="${dashboard.todaySessionCount}">0</div>
+                </div>
+            </div>
+        </div>
+        <div class="col-sm-6 col-xl-3">
+            <div class="card bm-stat h-100">
+                <div class="card-body">
+                    <div class="bm-stat-label">Active waitlists</div>
+                    <div class="bm-stat-value" th:text="${dashboard.activeWaitlists}">0</div>
+                    <div class="bm-stat-note" th:text="|${dashboard.waitlistedMembers} member(s) waiting|">0 waiting</div>
+                </div>
+            </div>
+        </div>
+        <div class="col-sm-6 col-xl-3">
+            <div class="card bm-stat bm-stat-money h-100">
+                <div class="card-body">
+                    <div class="bm-stat-label">Total outstanding balance</div>
+                    <div class="bm-stat-value"
+                         th:text="|€ ${#numbers.formatDecimal(dashboard.outstandingTotal, 1, 'COMMA', 2, 'POINT')}|">€ 0.00</div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="card">
+        <div class="card-header bm-card-header">Today's schedule</div>
+        <div th:if="${#lists.isEmpty(dashboard.todaySessions)}" class="card-body text-muted">
+            No sessions are scheduled for today.
+        </div>
+        <div th:unless="${#lists.isEmpty(dashboard.todaySessions)}" class="table-responsive">
+            <table class="table table-hover align-middle mb-0">
+                <thead>
+                <tr>
+                    <th scope="col">Time</th>
+                    <th scope="col">Class</th>
+                    <th scope="col">Coach</th>
+                    <th scope="col">Room</th>
+                    <th scope="col">Booked</th>
+                    <th scope="col">Status</th>
+                    <th scope="col" th:if="${@navigation.canAccess('SESSIONS')}"><span class="visually-hidden">Actions</span></th>
+                </tr>
+                </thead>
+                <tbody>
+                <tr th:each="s : ${dashboard.todaySessions}">
+                    <td class="text-nowrap"
+                        th:text="|${#temporals.format(s.start, 'HH:mm')}–${#temporals.format(s.end, 'HH:mm')}|">18:00–19:00</td>
+                    <td><span th:replace="~{fragments/components :: badge('type', ${s.type})}">HYROX</span></td>
+                    <td th:text="${s.coachName}">Coach</td>
+                    <td th:text="${s.room}">Room</td>
+                    <td><div th:replace="~{fragments/components :: capacityBar(${s.bookedCount}, ${s.capacity})}">0/0</div></td>
+                    <td><span th:replace="~{fragments/components :: badge('status', ${s.status})}">SCHEDULED</span></td>
+                    <td th:if="${@navigation.canAccess('SESSIONS')}" class="text-end">
+                        <a th:href="@{/sessions/{id}(id=${s.id})}" class="btn btn-sm btn-outline-dark">Details</a>
+                    </td>
+                </tr>
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+</body>
+</html>

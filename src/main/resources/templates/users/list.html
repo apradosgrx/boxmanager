@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org"
+      th:replace="~{fragments/layout :: layout(~{::title}, ~{::content})}">
+<head>
+    <title>Users &middot; BoxManager</title>
+</head>
+<body>
+<div th:fragment="content">
+    <h1 class="h3 mb-3">Users</h1>
+    <p class="text-muted">
+        The role decides which pages a user sees and what the services let them do. A role change applies to
+        their actions right away; their menu changes the next time they log in. You cannot change your own role,
+        so there is always an administrator. Every change is written to the audit log.
+    </p>
+
+    <div class="card">
+        <div class="table-responsive">
+            <table class="table align-middle mb-0">
+                <thead>
+                <tr>
+                    <th scope="col">Username</th>
+                    <th scope="col">Name</th>
+                    <th scope="col">Current role</th>
+                    <th scope="col">Change role</th>
+                </tr>
+                </thead>
+                <tbody>
+                <tr th:each="u : ${users}">
+                    <td><code th:text="${u.username}">username</code></td>
+                    <td>
+                        <span th:text="${u.displayName}">Name</span>
+                        <span th:if="${u.id == myId}" class="badge text-bg-light">you</span>
+                    </td>
+                    <td><span class="badge bm-role-badge ms-0" th:text="${u.role}">ROLE</span></td>
+                    <td>
+                        <span th:if="${u.id == myId}" class="text-muted small">You cannot change your own role.</span>
+                        <form th:unless="${u.id == myId}" th:action="@{/users/{id}/role(id=${u.id})}" method="post"
+                              class="d-flex gap-2 m-0"
+                              th:data-confirm="|Change the role of ${u.displayName}?|">
+                            <label class="visually-hidden" th:for="|role-${u.id}|">New role</label>
+                            <select th:id="|role-${u.id}|" name="role" class="form-select form-select-sm w-auto">
+                                <option th:each="r : ${roles}" th:value="${r}" th:text="${r}"
+                                        th:selected="${r == u.role}">ROLE</option>
+                            </select>
+                            <button type="submit" class="btn btn-sm btn-outline-dark">Save</button>
+                        </form>
+                    </td>
+                </tr>
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+</body>
+</html>

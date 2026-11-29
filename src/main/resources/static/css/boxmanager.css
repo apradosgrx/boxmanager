@@ -1,0 +1,346 @@
+/* BoxManager - one shared stylesheet on top of Bootstrap 5 */
+
+:root {
+    --bm-dark: #15181d;
+    --bm-dark-2: #232831;
+    --bm-accent: #f5b301;
+    --bm-accent-dark: #c98f00;
+    --bm-hyrox: #e4572e;
+    --bm-strength: #2e86ab;
+    --bm-ok: #2a9d5c;
+    --bm-muted: #6c757d;
+    --bm-bg: #f4f5f7;
+}
+
+body {
+    background: var(--bm-bg);
+}
+
+/* ---------- header / navigation ---------- */
+.bm-navbar {
+    background: var(--bm-dark);
+    border-bottom: 3px solid var(--bm-accent);
+}
+
+.bm-brand {
+    display: flex;
+    align-items: center;
+    gap: .5rem;
+    font-weight: 800;
+    letter-spacing: .02em;
+}
+
+.bm-brand span {
+    color: #fff;
+}
+
+.bm-navbar .nav-link.active {
+    color: var(--bm-accent) !important;
+    font-weight: 600;
+}
+
+.bm-user {
+    color: #e9ecef !important;
+}
+
+.bm-role-badge {
+    background: var(--bm-accent);
+    color: var(--bm-dark);
+    font-weight: 700;
+    margin-left: .35rem;
+}
+
+/* ---------- buttons ---------- */
+.btn-bm {
+    background: var(--bm-accent);
+    border-color: var(--bm-accent);
+    color: var(--bm-dark);
+    font-weight: 600;
+}
+
+.btn-bm:hover,
+.btn-bm:focus {
+    background: var(--bm-accent-dark);
+    border-color: var(--bm-accent-dark);
+    color: var(--bm-dark);
+}
+
+/* ---------- cards ---------- */
+.card {
+    border: none;
+    box-shadow: 0 1px 3px rgba(0, 0, 0, .08);
+}
+
+.bm-card-header {
+    background: #fff;
+    font-weight: 600;
+    border-bottom: 1px solid #e9ecef;
+}
+
+.bm-stat {
+    border-left: 4px solid var(--bm-accent);
+}
+
+.bm-stat-money {
+    border-left-color: var(--bm-hyrox);
+}
+
+.bm-stat-label {
+    color: var(--bm-muted);
+    font-size: .85rem;
+    text-transform: uppercase;
+    letter-spacing: .04em;
+}
+
+.bm-stat-value {
+    font-size: 2rem;
+    font-weight: 700;
+    line-height: 1.2;
+}
+
+.bm-stat-note {
+    color: var(--bm-muted);
+    font-size: .85rem;
+}
+
+/* ---------- capacity bar (e.g. 11/12) ---------- */
+.bm-capacity {
+    display: flex;
+    align-items: center;
+    gap: .5rem;
+    min-width: 8rem;
+}
+
+.bm-capacity-track {
+    flex: 1;
+    height: .55rem;
+    background: #e9ecef;
+    border-radius: 1rem;
+    overflow: hidden;
+}
+
+.bm-capacity-fill {
+    height: 100%;
+    background: var(--bm-ok);
+    border-radius: 1rem;
+}
+
+.bm-capacity.is-full .bm-capacity-fill {
+    background: var(--bm-hyrox);
+}
+
+.bm-capacity-label {
+    font-variant-numeric: tabular-nums;
+    font-size: .875rem;
+    white-space: nowrap;
+}
+
+/* ---------- badges ---------- */
+.bm-badge {
+    font-weight: 600;
+    letter-spacing: .02em;
+}
+
+.bm-type-HYROX { background: var(--bm-hyrox); }
+.bm-type-STRENGTH { background: var(--bm-strength); }
+
+.bm-status-SCHEDULED { background: #6c757d; }
+.bm-status-COMPLETED { background: var(--bm-ok); }
+.bm-status-CANCELLED { background: #343a40; }
+
+.bm-status-BOOKED { background: var(--bm-ok); }
+.bm-status-WAITLISTED { background: var(--bm-accent); color: var(--bm-dark); }
+.bm-status-ATTENDED { background: var(--bm-strength); }
+.bm-status-NO_SHOW { background: var(--bm-hyrox); }
+
+/* ---------- tables ---------- */
+.table > thead th {
+    font-size: .8rem;
+    text-transform: uppercase;
+    letter-spacing: .04em;
+    color: var(--bm-muted);
+}
+
+/* Rows that do not count (e.g. ineligible sessions in coach pay) */
+.bm-row-muted td {
+    color: #9aa0a6;
+    background: #fafafa;
+}
+
+/* ---------- forms ---------- */
+.form-control.is-invalid,
+.form-select.is-invalid {
+    background-image: none;
+}
+
+/* ---------- login ---------- */
+.bm-login-card {
+    margin-top: 2rem;
+    border-top: 4px solid var(--bm-accent);
+}
+
+.bm-demo-accounts {
+    background: #fff;
+    border-radius: .5rem;
+    padding: .75rem 1rem;
+    font-size: .9rem;
+}
+
+.bm-demo-accounts summary {
+    cursor: pointer;
+    color: var(--bm-muted);
+}
+
+/* ---------- error pages ---------- */
+.bm-error-page {
+    padding: 4rem 1rem;
+}
+
+.bm-error-code {
+    font-size: 5rem;
+    font-weight: 800;
+    color: var(--bm-accent);
+    line-height: 1;
+}
+
+/* ---------- footer ---------- */
+.bm-footer {
+    background: var(--bm-dark-2);
+    color: #adb5bd;
+}
+
+.bm-footer a {
+    color: var(--bm-accent);
+}
+
+/* ---------- weekly schedule ---------- */
+.bm-week {
+    display: grid;
+    grid-template-columns: repeat(7, minmax(0, 1fr));
+    gap: .75rem;
+}
+
+@media (max-width: 991.98px) {
+    .bm-week {
+        grid-template-columns: 1fr;
+    }
+}
+
+.bm-day {
+    background: #fff;
+    border-radius: .5rem;
+    padding: .75rem;
+    box-shadow: 0 1px 3px rgba(0, 0, 0, .08);
+    min-height: 8rem;
+}
+
+.bm-day.is-today {
+    outline: 2px solid var(--bm-accent);
+}
+
+.bm-day-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    border-bottom: 1px solid #e9ecef;
+    margin-bottom: .5rem;
+    padding-bottom: .25rem;
+    color: var(--bm-muted);
+    text-transform: uppercase;
+    font-size: .8rem;
+}
+
+.bm-day-header strong {
+    font-size: 1.25rem;
+    color: var(--bm-dark);
+}
+
+.bm-session-card {
+    border: 1px solid #e9ecef;
+    border-radius: .4rem;
+    padding: .5rem;
+    margin-bottom: .5rem;
+}
+
+.bm-session-card.is-cancelled {
+    opacity: .55;
+}
+
+.bm-session-card .bm-capacity {
+    min-width: 0;
+}
+
+/* ---------- plan picker / upgrade quote ---------- */
+.bm-plan-card {
+    cursor: pointer;
+    border: 2px solid transparent;
+}
+
+.bm-plan-card:has(input:checked) {
+    border-color: var(--bm-accent);
+}
+
+.bm-quote {
+    border-left: 4px solid var(--bm-accent);
+}
+
+/* ---------- session detail ---------- */
+.bm-capacity-lg .bm-capacity-track {
+    height: .9rem;
+}
+
+.bm-capacity-lg .bm-capacity-label {
+    font-size: 1.25rem;
+    font-weight: 600;
+}
+
+details.card > summary {
+    cursor: pointer;
+}
+
+/* ---------- performance ---------- */
+.bm-num {
+    font-variant-numeric: tabular-nums;
+}
+
+.bm-hyrox-table input {
+    max-width: 7rem;
+}
+
+.bm-hyrox-table .bm-seconds-hint {
+    min-width: 3.5rem;
+    font-variant-numeric: tabular-nums;
+}
+
+.bm-splits td {
+    padding: .15rem .5rem;
+    font-size: .85rem;
+}
+
+/* ---------- billing / coach pay ---------- */
+.nav-pills .bm-pill {
+    color: var(--bm-dark);
+}
+
+.nav-pills .bm-pill.active {
+    background: var(--bm-dark);
+    color: var(--bm-accent);
+}
+
+.bm-total-row th,
+.bm-total-row td {
+    border-top: 2px solid var(--bm-dark);
+}
+
+/* ---------- notifications / audit ---------- */
+.bm-channel-REMINDER { background: var(--bm-strength); }
+.bm-channel-WAITLIST_PROMOTION { background: var(--bm-ok); }
+.bm-channel-SESSION_CANCELLED { background: #343a40; }
+
+.bm-action {
+    color: var(--bm-dark);
+    background: #eef0f3;
+    padding: .1rem .35rem;
+    border-radius: .25rem;
+    font-size: .8rem;
+}

@@ -1,0 +1,80 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org"
+      th:replace="~{fragments/layout :: layout(~{::title}, ~{::content})}">
+<head>
+    <title>New session &middot; BoxManager</title>
+</head>
+<body>
+<div th:fragment="content" class="row justify-content-center">
+    <div class="col-lg-8">
+        <nav aria-label="breadcrumb">
+            <ol class="breadcrumb">
+                <li class="breadcrumb-item"><a th:href="@{/schedule}">Schedule</a></li>
+                <li class="breadcrumb-item active" aria-current="page">New session</li>
+            </ol>
+        </nav>
+        <div class="card">
+            <div class="card-header bm-card-header">Schedule a session</div>
+            <div class="card-body">
+                <p class="text-muted small">
+                    The coach must teach this class type, and neither the coach nor the room may already have a
+                    session at the same time.
+                </p>
+                <form th:action="@{/schedule}" th:object="${form}" method="post" novalidate>
+                    <div class="row g-3">
+                        <div class="col-md-6">
+                            <label for="type" class="form-label">Class type *</label>
+                            <select th:field="*{type}" class="form-select" th:errorclass="is-invalid">
+                                <option value="">Choose...</option>
+                                <option th:each="t : ${specialties}" th:value="${t}" th:text="${t}">HYROX</option>
+                            </select>
+                            <div class="invalid-feedback" th:if="${#fields.hasErrors('type')}" th:errors="*{type}">Error</div>
+                        </div>
+                        <div class="col-md-6">
+                            <label for="coachId" class="form-label">Coach *</label>
+                            <select th:field="*{coachId}" class="form-select" th:errorclass="is-invalid">
+                                <option value="">Choose...</option>
+                                <option th:each="c : ${coaches}" th:value="${c.id}"
+                                        th:text="|${c.fullName} (${c.specialty})|">Coach</option>
+                            </select>
+                            <div class="invalid-feedback" th:if="${#fields.hasErrors('coachId')}" th:errors="*{coachId}">Error</div>
+                        </div>
+                        <div class="col-md-6">
+                            <label for="room" class="form-label">Room *</label>
+                            <input type="text" th:field="*{room}" class="form-control" th:errorclass="is-invalid"
+                                   placeholder="Room A" list="rooms">
+                            <datalist id="rooms">
+                                <option value="Room A"></option>
+                                <option value="Room B"></option>
+                            </datalist>
+                            <div class="invalid-feedback" th:if="${#fields.hasErrors('room')}" th:errors="*{room}">Error</div>
+                        </div>
+                        <div class="col-md-6">
+                            <label for="start" class="form-label">Start *</label>
+                            <input type="datetime-local" th:field="*{start}" class="form-control" th:errorclass="is-invalid">
+                            <div class="invalid-feedback" th:if="${#fields.hasErrors('start')}" th:errors="*{start}">Error</div>
+                        </div>
+                        <div class="col-md-6">
+                            <label for="durationMinutes" class="form-label">Duration (minutes) *</label>
+                            <input type="number" th:field="*{durationMinutes}" class="form-control" th:errorclass="is-invalid"
+                                   min="15" max="240" step="5">
+                            <div class="invalid-feedback" th:if="${#fields.hasErrors('durationMinutes')}" th:errors="*{durationMinutes}">Error</div>
+                        </div>
+                        <div class="col-md-6">
+                            <label for="capacity" class="form-label">Capacity *</label>
+                            <input type="number" th:field="*{capacity}" class="form-control" th:errorclass="is-invalid"
+                                   min="1" max="100">
+                            <div class="invalid-feedback" th:if="${#fields.hasErrors('capacity')}" th:errors="*{capacity}">Error</div>
+                        </div>
+                    </div>
+                    <div class="mt-4">
+                        <button type="submit" class="btn btn-bm">Create session</button>
+                        <a th:href="@{/schedule}" class="btn btn-link">Cancel</a>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+</div>
+</body>
+</html>

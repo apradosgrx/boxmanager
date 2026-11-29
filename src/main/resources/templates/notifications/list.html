@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org"
+      th:replace="~{fragments/layout :: layout(~{::title}, ~{::content})}">
+<head>
+    <title>Notifications &middot; BoxManager</title>
+</head>
+<body>
+<div th:fragment="content">
+    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+        <h1 class="h3 mb-0">Notifications</h1>
+        <!-- Runs the 24 h reminder job now (it also runs automatically every 15 minutes) -->
+        <form th:action="@{/notifications/reminders}" method="post" class="m-0">
+            <button type="submit" class="btn btn-bm">Send reminders now</button>
+        </form>
+    </div>
+    <p class="text-muted">
+        Messages "sent" to members: a <strong>reminder</strong> 24 h before each class, a notice when someone is
+        <strong>promoted from the waitlist</strong>, and a notice when a <strong>session is cancelled</strong>.
+        In this demo they are written to the application log instead of being emailed.
+    </p>
+
+    <ul class="nav nav-pills mb-3" aria-label="Filter notifications">
+        <li class="nav-item">
+            <a class="nav-link bm-pill" th:href="@{/notifications}" th:classappend="${channel == null} ? 'active'"
+               th:text="|All (${totalCount})|">All</a>
+        </li>
+        <li class="nav-item" th:each="c : ${channels}">
+            <a class="nav-link bm-pill" th:href="@{/notifications(channel=${c})}" th:classappend="${c == channel} ? 'active'"
+               th:text="${#strings.capitalize(#strings.toLowerCase(#strings.replace(c, '_', ' ')))}">Reminder</a>
+        </li>
+    </ul>
+
+    <div class="card">
+        <div class="table-responsive">
+            <table class="table table-hover align-middle mb-0">
+                <thead>
+                <tr>
+                    <th scope="col">Sent</th>
+                    <th scope="col">Type</th>
+                    <th scope="col">Member</th>
+                    <th scope="col">Message</th>
+                </tr>
+                </thead>
+                <tbody>
+                <tr th:each="n : ${notifications}">
+                    <td class="text-nowrap" th:text="${#temporals.format(n.sentAt, 'd MMM HH:mm')}">date</td>
+                    <td><span class="badge bm-badge" th:classappend="|bm-channel-${n.channel}|"
+                              th:text="${#strings.capitalize(#strings.toLowerCase(#strings.replace(n.channel, '_', ' ')))}">Reminder</span></td>
+                    <td>
+                        <span th:text="${n.recipientName}">Name</span>
+                        <span class="text-muted small" th:text="${n.recipientCode}">MEM-0001</span>
+                    </td>
+                    <td th:text="${n.message}">message</td>
+                </tr>
+                <tr th:if="${#lists.isEmpty(notifications)}">
+                    <td colspan="4" class="text-center text-muted py-4">
+                        Nothing sent yet. Try "Send reminders now", or cancel a booking in a full class.
+                    </td>
+                </tr>
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+</body>
+</html>

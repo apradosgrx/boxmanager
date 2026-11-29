@@ -1,0 +1,19 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org"
+      th:replace="~{fragments/layout :: layout(~{::title}, ~{::content})}">
+<head>
+    <title>Not found &middot; BoxManager</title>
+</head>
+<body>
+<div th:fragment="content" class="bm-error-page text-center">
+    <div class="bm-error-code">404</div>
+    <h1 class="h3">Not found</h1>
+    <!-- Business "not found" errors (e.g. "Member not found: 42") show their message; unknown URLs do not -->
+    <p class="text-muted"
+       th:text="${message != null and !#strings.startsWith(message, 'No static resource') ? message : 'The page you were looking for does not exist.'}">
+        The page you were looking for does not exist.
+    </p>
+    <a th:href="@{/dashboard}" class="btn btn-bm">Back to the dashboard</a>
+</div>
+</body>
+</html>

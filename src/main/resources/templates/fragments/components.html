@@ -1,0 +1,27 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<body>
+
+<!-- Capacity bar, e.g. "11/12". Turns red when the class is full. -->
+<div th:fragment="capacityBar(booked, capacity)" class="bm-capacity"
+     th:classappend="${booked >= capacity} ? 'is-full'">
+    <div class="bm-capacity-track" role="progressbar"
+         th:attr="aria-valuenow=${booked},aria-valuemax=${capacity},aria-label=|${booked} of ${capacity} spots booked|">
+        <div class="bm-capacity-fill" th:style="|width: ${booked * 100 / capacity}%|"></div>
+    </div>
+    <span class="bm-capacity-label" th:text="|${booked}/${capacity}|">0/0</span>
+</div>
+
+<!-- Invoice status: Overdue (unpaid after the due date), Paid, or Open -->
+<th:block th:fragment="invoiceStatus(inv)">
+    <span th:if="${inv.overdue}" class="badge text-bg-danger">Overdue</span>
+    <span th:if="${!inv.overdue and inv.outstanding.signum() == 0}" class="badge text-bg-success">Paid</span>
+    <span th:if="${!inv.overdue and inv.outstanding.signum() > 0}" class="badge text-bg-warning">Open</span>
+</th:block>
+
+<!-- Coloured badge for a session status or class type -->
+<span th:fragment="badge(prefix, value)" class="badge bm-badge"
+      th:classappend="|bm-${prefix}-${value}|" th:text="${value}">VALUE</span>
+
+</body>
+</html>
