@@ -7,7 +7,7 @@ Reception registers members, sells plans and runs the class schedule; coaches ta
 record HYROX race results and strength lifts; finance records payments and calculates coach pay; the
 administrator manages user roles. Each role only sees and does what it is allowed to.
 
-> **Git repository:** _add the GitHub URL here_
+> **Git repository:** https://github.com/apradosgrx/boxmanager (private: ask the team for access)
 
 ---
 
