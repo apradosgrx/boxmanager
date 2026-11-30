@@ -19,6 +19,11 @@
                 <a th:href="@{/schedule}" class="btn btn-outline-dark">This week</a>
                 <a th:href="@{/schedule(week=${monday.plusWeeks(1)})}" class="btn btn-outline-dark">Next &rarr;</a>
             </div>
+            <form th:if="${canManage}" th:action="@{/schedule/generate}" method="post" class="m-0"
+                  data-confirm="Add the weekly timetable (HYROX and strength classes every day) for the next 4 weeks? Existing classes are kept.">
+                <input type="hidden" name="weeks" value="4">
+                <button type="submit" class="btn btn-outline-dark">Generate next 4 weeks</button>
+            </form>
             <a th:if="${canManage}" th:href="@{/schedule/new}" class="btn btn-bm">New session</a>
         </div>
     </div>

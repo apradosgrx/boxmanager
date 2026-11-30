@@ -7,6 +7,7 @@ import com.boxmanager.dto.CreateSessionRequest;
 import com.boxmanager.dto.SessionResponse;
 import com.boxmanager.model.ClassSession;
 import com.boxmanager.service.BookingService;
+import com.boxmanager.service.ScheduleGeneratorService;
 import com.boxmanager.service.ScheduleService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -24,6 +25,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 import java.time.LocalDate;
 import java.util.List;
+import java.util.Map;
 
 @RestController
 @RequestMapping("/api")
@@ -32,8 +34,11 @@ public class SessionController {
 
     private final ScheduleService scheduleService;
     private final BookingService bookingService;
+    private final ScheduleGeneratorService generator;
 
-    public SessionController(ScheduleService scheduleService, BookingService bookingService) {
+    public SessionController(ScheduleService scheduleService, BookingService bookingService,
+                             ScheduleGeneratorService generator) {
+        this.generator = generator;
         this.scheduleService = scheduleService;
         this.bookingService = bookingService;
     }
@@ -53,6 +58,12 @@ public class SessionController {
         ClassSession session = scheduleService.createSession(actorId, request.type(), request.coachId(),
                 request.room(), request.start(), request.durationMinutes(), request.capacity());
         return SessionResponse.from(session);
+    }
+
+    @PostMapping("/sessions/generate")
+    @Operation(summary = "Fill the next weeks from the weekly timetable (RECEPTIONIST); only missing classes are added")
+    public Map<String, Integer> generate(@ActingUser Long actorId, @RequestParam(defaultValue = "4") int weeks) {
+        return Map.of("created", generator.generate(actorId, weeks), "weeks", weeks);
     }
 
     @GetMapping("/sessions/{id}")

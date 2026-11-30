@@ -23,6 +23,7 @@ import java.time.DayOfWeek;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Optional;
 
 /** Business rule 1: the schedule. No double-booked coach or room, and coaches teach only their specialty. */
 @Service
@@ -49,26 +50,49 @@ public class ScheduleService {
     public ClassSession createSession(Long actorId, Specialty type, Long coachId, String room,
                                       LocalDateTime start, int durationMinutes, int capacity) {
         access.require(actorId, Role.RECEPTIONIST);
+        ClassSession candidate = buildCandidate(type, coachId, room, start, durationMinutes, capacity);
+        Optional<String> conflict = findConflict(candidate);
+        if (conflict.isPresent()) {
+            throw new SessionConflictException(conflict.get());
+        }
+        return sessions.save(candidate);
+    }
+
+    /**
+     * For the schedule generator, which acts for the system (no actor) and expects some slots to be busy.
+     * Same rules as {@link #createSession}, but a busy coach or room gives an empty result instead of an
+     * exception: an exception inside a transaction would mark the whole transaction as rollback-only.
+     */
+    public Optional<ClassSession> createGenerated(Specialty type, Long coachId, String room, LocalDateTime start,
+                                                  int durationMinutes, int capacity) {
+        ClassSession candidate = buildCandidate(type, coachId, room, start, durationMinutes, capacity);
+        if (findConflict(candidate).isPresent()) {
+            return Optional.empty();
+        }
+        return Optional.of(sessions.save(candidate));
+    }
+
+    private ClassSession buildCandidate(Specialty type, Long coachId, String room, LocalDateTime start,
+                                        int durationMinutes, int capacity) {
         Coach coach = coaches.findById(coachId)
                 .orElseThrow(() -> new CoachNotFoundException("Coach not found: " + coachId));
         if (!coach.canTeach(type)) {
             throw new SessionConflictException(coach.getFullName() + " is a " + coach.getSpecialty()
                     + " coach and cannot teach a " + type + " class");
         }
-        ClassSession candidate;
         try {
-            candidate = new ClassSession(type, coach, room, start, durationMinutes, capacity);
+            return new ClassSession(type, coach, room, start, durationMinutes, capacity);
         } catch (IllegalArgumentException e) {
             throw new InvalidRequestException(e.getMessage());
         }
-        List<ClassSession> nearby = sessions.findConflictCandidates(
-                coach, room, SessionStatus.SCHEDULED, start.minusDays(1), start.plusDays(1));
-        for (ClassSession existing : nearby) {
-            if (existing.overlapsWith(candidate)) {
-                throw new SessionConflictException(conflictMessage(existing, candidate));
-            }
-        }
-        return sessions.save(candidate);
+    }
+
+    /** Why the coach or the room is not free for this class, or empty when both are free (business rule 1). */
+    private Optional<String> findConflict(ClassSession candidate) {
+        List<ClassSession> nearby = sessions.findConflictCandidates(candidate.getCoach(), candidate.getRoom(),
+                SessionStatus.SCHEDULED, candidate.getStart().minusDays(1), candidate.getStart().plusDays(1));
+        return nearby.stream().filter(existing -> existing.overlapsWith(candidate))
+                .map(existing -> conflictMessage(existing, candidate)).findFirst();
     }
 
     private static String conflictMessage(ClassSession existing, ClassSession candidate) {
@@ -127,7 +151,7 @@ public class ScheduleService {
 
     @Transactional(readOnly = true)
     public List<Coach> listCoaches(Long actorId) {
-        access.requireActor(actorId);
+        access.requireStaff(actorId);
         return coaches.findAll();
     }
 

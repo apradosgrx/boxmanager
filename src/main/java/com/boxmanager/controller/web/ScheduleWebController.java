@@ -6,6 +6,7 @@ import com.boxmanager.dto.CreateSessionRequest;
 import com.boxmanager.dto.SessionResponse;
 import com.boxmanager.model.ClassSession;
 import com.boxmanager.model.Specialty;
+import com.boxmanager.service.ScheduleGeneratorService;
 import com.boxmanager.service.ScheduleService;
 import jakarta.validation.Valid;
 import org.springframework.format.annotation.DateTimeFormat;
@@ -35,10 +36,12 @@ import java.util.stream.IntStream;
 public class ScheduleWebController {
 
     private final ScheduleService scheduleService;
+    private final ScheduleGeneratorService generator;
     private final Clock clock;
 
-    public ScheduleWebController(ScheduleService scheduleService, Clock clock) {
+    public ScheduleWebController(ScheduleService scheduleService, ScheduleGeneratorService generator, Clock clock) {
         this.scheduleService = scheduleService;
+        this.generator = generator;
         this.clock = clock;
     }
 
@@ -87,6 +90,17 @@ public class ScheduleWebController {
                 + WebFormat.when(session.getStart()) + " with " + session.getCoach().getFullName()
                 + " in " + session.getRoom() + ".");
         return "redirect:/schedule?week=" + session.getStart().toLocalDate();
+    }
+
+    /** Fills the next weeks from the weekly template (only the missing classes are added). */
+    @PostMapping("/generate")
+    public String generate(@ActingUser Long actorId, @RequestParam(defaultValue = "4") int weeks,
+                           RedirectAttributes redirect) {
+        int created = generator.generate(actorId, weeks);
+        redirect.addFlashAttribute("successMessage", created == 0
+                ? "The next " + weeks + " weeks are already complete: nothing to add."
+                : created + " class(es) added for the next " + weeks + " weeks.");
+        return "redirect:/schedule";
     }
 
     @PostMapping("/{id}/cancel")
