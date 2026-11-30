@@ -1,4 +1,7 @@
 target/
+
+### BoxManager runtime data (database file, JSON export, e-mail outbox) ###
+data/
 !.mvn/wrapper/maven-wrapper.jar
 !**/src/main/**/target/
 !**/src/test/**/target/
