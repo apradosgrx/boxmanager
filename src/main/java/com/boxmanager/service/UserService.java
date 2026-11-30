@@ -16,7 +16,9 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
 /**
  * The admin's user management: list everybody, edit a person's name and contact details, delete a client.
@@ -54,6 +56,19 @@ public class UserService {
     public List<Person> list(Long actorId) {
         requireUserAdmin(actorId);
         return people.findAll(Sort.by("lastName", "firstName"));
+    }
+
+    /** What each client still owes (only the ones who owe something), by client id. Admin only. */
+    @Transactional(readOnly = true)
+    public Map<Long, BigDecimal> outstandingByClient(Long actorId) {
+        requireUserAdmin(actorId);
+        Map<Long, BigDecimal> owed = new HashMap<>();
+        for (Invoice invoice : invoices.findAll()) {
+            if (invoice.outstanding().signum() > 0) {
+                owed.merge(invoice.getMember().getId(), invoice.outstanding(), BigDecimal::add);
+            }
+        }
+        return owed;
     }
 
     /** Changes a person's name, email and phone (admin only). */

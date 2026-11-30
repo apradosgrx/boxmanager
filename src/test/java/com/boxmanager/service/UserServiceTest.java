@@ -133,4 +133,38 @@ class UserServiceTest {
         verify(users).delete(luis);
         verify(audit).record(any(), org.mockito.ArgumentMatchers.eq("CLIENT_DELETED"), any(), any(), org.mockito.ArgumentMatchers.isNull());
     }
+
+    @Test
+    void deleteClient_theAdminHimself_orAnotherAdmin_isRefused() {
+        Long admin = actingAs(users, Role.SYS_ADMIN);
+        doReturn(Optional.of(user(Role.SYS_ADMIN))).when(users).findById(OTHER_USER_ID);
+
+        assertThrows(UnauthorizedActionException.class, () -> service().deleteClient(admin, OTHER_USER_ID));
+        assertThrows(UnauthorizedActionException.class, () -> service().deleteClient(admin, Fixtures.ACTOR_ID));
+        verify(users, never()).delete(any());
+    }
+
+    @Test
+    void outstandingByClient_addsUpOnlyWhatIsStillOwed() {
+        Long admin = actingAs(users, Role.SYS_ADMIN);
+        Member luis = member("Luis", unlimited());
+        Member eva = member("Eva", unlimited());
+        Invoice owed1 = new Invoice("INV-00001", luis, new BigDecimal("90.00"), TODAY, TODAY.plusDays(14));
+        Invoice owed2 = new Invoice("INV-00002", luis, new BigDecimal("5.00"), TODAY, TODAY.plusDays(14));
+        Invoice paid = new Invoice("INV-00003", eva, new BigDecimal("20.00"), TODAY, TODAY.plusDays(14));
+        paid.recordPayment(new BigDecimal("20.00"), TODAY);
+        when(invoices.findAll()).thenReturn(List.of(owed1, owed2, paid));
+
+        var owed = service().outstandingByClient(admin);
+
+        assertThat(owed).hasSize(1);
+        assertThat(owed.values().iterator().next()).isEqualByComparingTo("95.00");
+    }
+
+    @Test
+    void outstandingByClient_byReceptionist_throwsUnauthorized() {
+        Long reception = actingAs(users, Role.RECEPTIONIST);
+
+        assertThrows(UnauthorizedActionException.class, () -> service().outstandingByClient(reception));
+    }
 }

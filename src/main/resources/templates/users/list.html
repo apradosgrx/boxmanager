@@ -6,71 +6,191 @@
 </head>
 <body>
 <div th:fragment="content">
-    <h1 class="h3 mb-3">Users</h1>
-    <p class="text-muted">
-        Everybody who uses BoxManager. The role comes from the kind of person (client, receptionist, coach,
-        finance, admin). You can correct anyone's name and contact details with <strong>Save</strong>, and delete
-        a client with <strong>Delete</strong> (staff accounts cannot be deleted, and a client who still owes money
-        cannot be deleted). Every change is written to the audit log.
-    </p>
 
-    <form th:action="@{/users/export}" method="post" class="mb-3">
-        <button type="submit" class="btn btn-outline-secondary btn-sm">Export data (JSON)</button>
-        <span class="small text-muted ms-2">Writes a readable copy of everything to <code>data/boxmanager-export.json</code>.</span>
+    <div class="d-flex flex-wrap justify-content-between align-items-end gap-3 mb-4">
+        <div class="bm-lead">
+            <div class="bm-eyebrow mb-1">Administration</div>
+            <h1 class="h3 mb-1">People</h1>
+            <p class="text-muted mb-0">
+                Change anybody's details with <strong>Edit</strong>. Delete clients who no longer use the gym.
+                Staff accounts, yours included, are protected and can never be deleted.
+            </p>
+        </div>
+        <form th:action="@{/users/export}" method="post" class="m-0" title="Writes a readable copy of everything to data/boxmanager-export.json">
+            <button type="submit" class="btn btn-outline-dark">Export data (JSON)</button>
+        </form>
+    </div>
+
+    <form th:action="@{/users}" method="get" class="d-flex flex-wrap align-items-center gap-2 mb-4" role="search">
+        <label for="q" class="visually-hidden">Search people</label>
+        <input type="search" id="q" name="q" th:value="${q}" class="form-control bm-search"
+               placeholder="Search name, e-mail, username or member code">
+        <button type="submit" class="btn btn-bm">Search</button>
+        <a th:if="${!#strings.isEmpty(q)}" th:href="@{/users}" class="btn btn-link">Clear</a>
+        <span th:if="${!#strings.isEmpty(q)}" class="small text-muted"
+              th:text="|${#lists.size(staff) + #lists.size(clients)} result(s) for &quot;${q}&quot;|">results</span>
     </form>
 
-    <div class="card">
-        <div class="table-responsive">
-            <table class="table align-middle mb-0">
-                <thead>
-                <tr>
-                    <th scope="col">Username</th>
-                    <th scope="col">Role</th>
-                    <th scope="col">First name</th>
-                    <th scope="col">Last name</th>
-                    <th scope="col">Email</th>
-                    <th scope="col">Phone</th>
-                    <th scope="col"><span class="visually-hidden">Actions</span></th>
-                </tr>
-                </thead>
-                <tbody>
-                <tr th:each="u : ${users}">
-                    <td>
-                        <code th:if="${u.username != null}" th:text="${u.username}">username</code>
-                        <span th:if="${u.username == null}" class="text-muted small">no login</span>
-                        <span th:if="${u.id == myId}" class="badge text-bg-light">you</span>
-                        <div th:if="${u.memberCode != null}" class="small text-muted" th:text="${u.memberCode}">MEM-0001</div>
-                    </td>
-                    <td><span class="badge bm-role-badge ms-0" th:text="${u.role.label}">ROLE</span></td>
-                    <td colspan="5">
-                        <div class="d-flex flex-wrap gap-2 align-items-center">
-                            <form th:action="@{/users/{id}(id=${u.id})}" method="post" class="d-flex flex-wrap gap-2 m-0 flex-grow-1">
-                                <label class="visually-hidden" th:for="|first-${u.id}|">First name</label>
-                                <input th:id="|first-${u.id}|" name="firstName" th:value="${u.firstName}"
-                                       class="form-control form-control-sm w-auto" required maxlength="60">
-                                <label class="visually-hidden" th:for="|last-${u.id}|">Last name</label>
-                                <input th:id="|last-${u.id}|" name="lastName" th:value="${u.lastName}"
-                                       class="form-control form-control-sm w-auto" required maxlength="60">
-                                <label class="visually-hidden" th:for="|email-${u.id}|">Email</label>
-                                <input th:id="|email-${u.id}|" type="email" name="email" th:value="${u.email}"
-                                       class="form-control form-control-sm w-auto" required>
-                                <label class="visually-hidden" th:for="|phone-${u.id}|">Phone</label>
-                                <input th:id="|phone-${u.id}|" type="tel" name="phone" th:value="${u.phone}"
-                                       class="form-control form-control-sm w-auto" placeholder="Phone">
-                                <button type="submit" class="btn btn-sm btn-outline-dark">Save</button>
-                            </form>
-                            <form th:if="${u.role.name() == 'CLIENT'}" th:action="@{/users/{id}/delete(id=${u.id})}"
-                                  method="post" class="m-0"
-                                  th:data-confirm="|Delete the client ${u.displayName}? Their bookings, results and paid invoices are removed too. This cannot be undone.|">
-                                <button type="submit" class="btn btn-sm btn-outline-danger">Delete</button>
-                            </form>
-                        </div>
-                    </td>
-                </tr>
-                </tbody>
-            </table>
+    <!-- ===================== STAFF (first) ===================== -->
+    <section class="bm-people-section" aria-labelledby="staff-title">
+        <div class="bm-section-title">
+            <h2 id="staff-title">Staff</h2>
+            <span class="bm-count" th:text="|${staffTotal} people|">5 people</span>
         </div>
-    </div>
+        <div class="card">
+            <div th:if="${#lists.isEmpty(staff)}" class="card-body text-muted">No staff member matches your search.</div>
+            <div th:unless="${#lists.isEmpty(staff)}" class="table-responsive">
+                <table class="table table-hover align-middle mb-0">
+                    <thead>
+                    <tr>
+                        <th scope="col">Name</th>
+                        <th scope="col">Role</th>
+                        <th scope="col">Username</th>
+                        <th scope="col">E-mail</th>
+                        <th scope="col">Phone</th>
+                        <th scope="col" class="text-end"><span class="visually-hidden">Actions</span></th>
+                    </tr>
+                    </thead>
+                    <tbody>
+                    <th:block th:each="u : ${staff}">
+                        <tr>
+                            <td>
+                                <span class="bm-person-name" th:text="${u.displayName}">Name</span>
+                                <span th:if="${u.id == myId}" class="badge text-bg-light ms-1">you</span>
+                            </td>
+                            <td><span class="badge bm-role-badge ms-0" th:text="${u.role.label}">ROLE</span></td>
+                            <td><code th:text="${u.username}">username</code></td>
+                            <td th:text="${u.email}">name@example.com</td>
+                            <td th:text="${u.phone != null} ? ${u.phone} : '–'">phone</td>
+                            <td class="text-end text-nowrap">
+                                <button type="button" class="btn btn-sm btn-outline-dark" data-bs-toggle="collapse"
+                                        th:data-bs-target="|#edit-${u.id}|" aria-expanded="false"
+                                        th:aria-controls="|edit-${u.id}|">Edit</button>
+                                <span class="bm-protected ms-2" title="Staff accounts cannot be deleted, so nobody can lock the gym out.">
+                                    <svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true">
+                                        <rect x="3" y="7" width="10" height="7" rx="1.2"/><path d="M5.2 7V5a2.8 2.8 0 0 1 5.6 0v2"/>
+                                    </svg>
+                                    Protected
+                                </span>
+                            </td>
+                        </tr>
+                        <tr class="collapse bm-edit-row" th:id="|edit-${u.id}|">
+                            <td colspan="6">
+                                <form th:action="@{/users/{id}(id=${u.id})}" method="post" class="row g-3 align-items-end m-0">
+                                    <div class="col-md-3">
+                                        <label class="form-label" th:for="|first-${u.id}|">First name</label>
+                                        <input th:id="|first-${u.id}|" name="firstName" th:value="${u.firstName}" class="form-control" required maxlength="60">
+                                    </div>
+                                    <div class="col-md-3">
+                                        <label class="form-label" th:for="|last-${u.id}|">Last name</label>
+                                        <input th:id="|last-${u.id}|" name="lastName" th:value="${u.lastName}" class="form-control" required maxlength="60">
+                                    </div>
+                                    <div class="col-md-3">
+                                        <label class="form-label" th:for="|email-${u.id}|">E-mail</label>
+                                        <input th:id="|email-${u.id}|" type="email" name="email" th:value="${u.email}" class="form-control" required maxlength="120">
+                                    </div>
+                                    <div class="col-md-3">
+                                        <label class="form-label" th:for="|phone-${u.id}|">Phone</label>
+                                        <input th:id="|phone-${u.id}|" type="tel" name="phone" th:value="${u.phone}" class="form-control" placeholder="Optional">
+                                    </div>
+                                    <div class="col-12 d-flex gap-2">
+                                        <button type="submit" class="btn btn-sm btn-bm">Save changes</button>
+                                        <button type="button" class="btn btn-sm btn-link" data-bs-toggle="collapse"
+                                                th:data-bs-target="|#edit-${u.id}|">Cancel</button>
+                                    </div>
+                                </form>
+                            </td>
+                        </tr>
+                    </th:block>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </section>
+
+    <!-- ===================== CLIENTS ===================== -->
+    <section class="bm-people-section" aria-labelledby="clients-title">
+        <div class="bm-section-title">
+            <h2 id="clients-title">Clients</h2>
+            <span class="bm-count" th:text="|${clientsTotal} people|">4 people</span>
+        </div>
+        <div class="card">
+            <div th:if="${#lists.isEmpty(clients)}" class="card-body text-muted"
+                 th:text="${#strings.isEmpty(q)} ? 'There are no clients yet. They appear here when they sign up on the website.' : 'No client matches your search.'">No clients.</div>
+            <div th:unless="${#lists.isEmpty(clients)}" class="table-responsive">
+                <table class="table table-hover align-middle mb-0">
+                    <thead>
+                    <tr>
+                        <th scope="col">Name</th>
+                        <th scope="col">E-mail</th>
+                        <th scope="col">Phone</th>
+                        <th scope="col">Plan</th>
+                        <th scope="col" class="text-end">Owes</th>
+                        <th scope="col" class="text-end"><span class="visually-hidden">Actions</span></th>
+                    </tr>
+                    </thead>
+                    <tbody>
+                    <th:block th:each="u : ${clients}">
+                        <tr>
+                            <td>
+                                <span class="bm-person-name" th:text="${u.displayName}">Name</span>
+                                <div class="small text-muted" th:text="${u.memberCode}">MEM-0001</div>
+                            </td>
+                            <td th:text="${u.email}">name@example.com</td>
+                            <td th:text="${u.phone != null} ? ${u.phone} : '–'">phone</td>
+                            <td th:text="${u.planName != null} ? ${u.planName} : 'No plan'"
+                                th:classappend="${u.planName == null} ? 'text-muted'">plan</td>
+                            <td class="text-end">
+                                <span th:if="${owed.get(u.id) != null}" class="text-danger fw-semibold"
+                                      th:text="|€ ${#numbers.formatDecimal(owed.get(u.id), 1, 'COMMA', 2, 'POINT')}|">€ 90.00</span>
+                                <span th:if="${owed.get(u.id) == null}" class="text-muted">–</span>
+                            </td>
+                            <td class="text-end text-nowrap">
+                                <button type="button" class="btn btn-sm btn-outline-dark" data-bs-toggle="collapse"
+                                        th:data-bs-target="|#edit-${u.id}|" aria-expanded="false"
+                                        th:aria-controls="|edit-${u.id}|">Edit</button>
+                                <form th:if="${owed.get(u.id) == null}" th:action="@{/users/{id}/delete(id=${u.id})}"
+                                      method="post" class="d-inline m-0"
+                                      th:data-confirm="|Delete the client ${u.displayName}? Their bookings, results and paid invoices are removed too. This cannot be undone.|">
+                                    <button type="submit" class="btn btn-sm btn-outline-danger">Delete</button>
+                                </form>
+                                <button th:if="${owed.get(u.id) != null}" type="button" class="btn btn-sm btn-outline-danger" disabled
+                                        title="This client still owes money. Record the payment in Billing first, then delete.">Delete</button>
+                            </td>
+                        </tr>
+                        <tr class="collapse bm-edit-row" th:id="|edit-${u.id}|">
+                            <td colspan="6">
+                                <form th:action="@{/users/{id}(id=${u.id})}" method="post" class="row g-3 align-items-end m-0">
+                                    <div class="col-md-3">
+                                        <label class="form-label" th:for="|first-${u.id}|">First name</label>
+                                        <input th:id="|first-${u.id}|" name="firstName" th:value="${u.firstName}" class="form-control" required maxlength="60">
+                                    </div>
+                                    <div class="col-md-3">
+                                        <label class="form-label" th:for="|last-${u.id}|">Last name</label>
+                                        <input th:id="|last-${u.id}|" name="lastName" th:value="${u.lastName}" class="form-control" required maxlength="60">
+                                    </div>
+                                    <div class="col-md-3">
+                                        <label class="form-label" th:for="|email-${u.id}|">E-mail</label>
+                                        <input th:id="|email-${u.id}|" type="email" name="email" th:value="${u.email}" class="form-control" required maxlength="120">
+                                    </div>
+                                    <div class="col-md-3">
+                                        <label class="form-label" th:for="|phone-${u.id}|">Phone</label>
+                                        <input th:id="|phone-${u.id}|" type="tel" name="phone" th:value="${u.phone}" class="form-control" placeholder="Optional">
+                                    </div>
+                                    <div class="col-12 d-flex gap-2">
+                                        <button type="submit" class="btn btn-sm btn-bm">Save changes</button>
+                                        <button type="button" class="btn btn-sm btn-link" data-bs-toggle="collapse"
+                                                th:data-bs-target="|#edit-${u.id}|">Cancel</button>
+                                    </div>
+                                </form>
+                            </td>
+                        </tr>
+                    </th:block>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </section>
 </div>
 </body>
 </html>

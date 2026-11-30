@@ -212,4 +212,63 @@ class AuditNotificationUserPagesIntegrationTest {
                         .header("X-User-Id", sampleUser("reception").getId()))
                 .andExpect(status().isForbidden());
     }
+
+    // ---------- the people page: staff first, protected staff, easy client deletion ----------
+
+    @Test
+    @WithUserDetails("admin")
+    void users_listsStaffBeforeClients() throws Exception {
+        String page = mvc.perform(get("/users")).andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+
+        assertThat(page.indexOf("id=\"staff-title\"")).isPositive().isLessThan(page.indexOf("id=\"clients-title\""));
+        assertThat(page.indexOf("Laura Gomez")).isGreaterThan(page.indexOf("id=\"clients-title\""));
+        assertThat(page.indexOf("Sam Admin")).isLessThan(page.indexOf("id=\"clients-title\""));
+    }
+
+    @Test
+    @WithUserDetails("admin")
+    void users_staffRowsAreProtected_noDeleteButtonNotEvenForTheAdminHimself() throws Exception {
+        String page = mvc.perform(get("/users")).andReturn().getResponse().getContentAsString();
+
+        for (String staffUser : new String[]{"admin", "reception", "finance", "hyroxcoach", "strengthcoach"}) {
+            Long id = sampleUser(staffUser).getId();
+            assertThat(page).as("delete form of %s", staffUser).doesNotContain("/users/" + id + "/delete");
+        }
+        assertThat(page).contains("Protected");
+        assertThat(page).contains("/users/" + sampleUser("laura").getId() + "/delete"); // clients can be deleted
+    }
+
+    @Test
+    @WithUserDetails("admin")
+    void users_aClientWhoOwesMoney_hasTheDeleteButtonDisabledAndTheAmountShown() throws Exception {
+        String page = mvc.perform(get("/users")).andReturn().getResponse().getContentAsString();
+
+        assertThat(page).doesNotContain("/users/" + sampleUser("sofia").getId() + "/delete");
+        assertThat(page).contains("This client still owes money").contains("90.00");
+    }
+
+    @Test
+    @WithUserDetails("admin")
+    void users_searchFiltersBothGroups_andShowsAMessageWhenNothingMatches() throws Exception {
+        mvc.perform(get("/users").param("q", "laura"))
+                .andExpect(content().string(containsString("Laura Gomez")))
+                .andExpect(content().string(not(containsString("Diego Martin"))))
+                .andExpect(content().string(containsString("No staff member matches your search.")));
+        mvc.perform(get("/users").param("q", "reception"))
+                .andExpect(content().string(containsString("Rita Reyes")))
+                .andExpect(content().string(containsString("No client matches your search.")));
+        mvc.perform(get("/users").param("q", "MEM-0002"))
+                .andExpect(content().string(containsString("Diego Martin")));
+    }
+
+    @Test
+    @WithUserDetails("admin")
+    void deleteAdmin_byTheAdminHimself_isRefusedAndTheAccountStays() throws Exception {
+        Person admin = sampleUser("admin");
+
+        mvc.perform(post("/users/{id}/delete", admin.getId()).with(csrf())).andExpect(status().isForbidden());
+
+        assertThat(users.findById(admin.getId())).isPresent();
+    }
 }

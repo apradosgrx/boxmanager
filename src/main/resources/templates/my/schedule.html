@@ -66,7 +66,7 @@
                 </div>
                 <form th:if="${c.state.name() == 'OPEN'}" th:action="@{/my/sessions/{id}/book(id=${s.id})}" method="post" class="m-0">
                     <button type="submit" class="btn btn-sm btn-bm" th:disabled="${blockReason != null}"
-                            th:text="|Book (${s.spotsLeft} left)|">Book</button>
+                            th:title="|${s.spotsLeft} spot(s) left|">Book</button>
                 </form>
                 <form th:if="${c.state.name() == 'FULL'}" th:action="@{/my/sessions/{id}/book(id=${s.id})}" method="post" class="m-0">
                     <button type="submit" class="btn btn-sm btn-outline-dark" th:disabled="${blockReason != null}">Full: join waitlist</button>

@@ -19,7 +19,7 @@
 <body class="d-flex flex-column min-vh-100">
 
 <header>
-    <nav class="navbar navbar-expand-lg bm-navbar" data-bs-theme="dark" aria-label="Main navigation">
+    <nav class="navbar navbar-expand-lg bm-navbar" aria-label="Main navigation">
         <div class="container-fluid">
             <a class="navbar-brand bm-brand" th:href="@{/dashboard}">
                 <img th:src="@{/images/logo.svg}" alt="" width="30" height="30">
@@ -41,10 +41,10 @@
                     <div class="d-flex align-items-center gap-3">
                         <span class="navbar-text bm-user">
                             <span sec:authentication="principal.displayName">User</span>
-                            <span class="badge bm-role-badge" sec:authentication="principal.role">ROLE</span>
+                            <span class="badge bm-role-badge" sec:authentication="principal.role.label">ROLE</span>
                         </span>
                         <form th:action="@{/logout}" method="post" class="m-0">
-                            <button type="submit" class="btn btn-sm btn-outline-light">Log out</button>
+                            <button type="submit" class="btn btn-sm btn-outline-dark">Log out</button>
                         </form>
                     </div>
                 </div>
@@ -74,7 +74,7 @@
 
 <footer class="bm-footer mt-auto py-3">
     <div class="container d-flex justify-content-between small">
-        <span>BoxManager &middot; HYROX &amp; strength training</span>
+        <span>BoxManager &middot; HYROX &amp; strength</span>
         <a th:href="@{/swagger-ui.html}">REST API (Swagger)</a>
     </div>
 </footer>
