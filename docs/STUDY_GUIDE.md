@@ -160,17 +160,20 @@ one booking is `BOOKED`, the other is `WAITLISTED`, and `bookedCount` is 1.
 
 ## 6. Login and roles
 
-- **Roles** are an enum: `RECEPTIONIST, HYROX_COACH, STRENGTH_COACH, FINANCE, SYS_ADMIN`.
+- **Roles** are an enum: `CLIENT, RECEPTIONIST, HYROX_COACH, STRENGTH_COACH, FINANCE, SYS_ADMIN`. A person's role
+  is decided by their **class** (`Member`, `Coach`, `Receptionist`, `FinanceOfficer`, `Admin`), not by a field.
 - **The real permission check is in the services**: each service method starts with
   `access.require(actorId, Role.X, …)`. `AccessControl` loads the user from the database and throws
   `UnauthorizedActionException` if the role is not in the list. This is what the guide asks for
   (rules in the service layer), and it protects the web pages and the API equally.
 - **The login** uses **Spring Security** (outside the syllabus, see section 11):
   - web pages: a login form; after login, the user's id and role are kept in the session;
-  - REST API: HTTP Basic (username + password on each call) or the `X-User-Id` header for Postman/Swagger;
+  - REST API: HTTP Basic (username + password on each call). The `X-User-Id` header (an id without a
+    password) is switched off by default, because with public sign-up anybody could send the admin's id;
   - passwords are stored only as **BCrypt hashes** (a one-way scramble with a random salt).
 - `ActingUserArgumentResolver` gives each controller the id of the acting user (from the login, or from
-  the `X-User-Id` header), so controllers never read the session or the header themselves.
+  the `X-User-Id` header only when `boxmanager.api.allow-user-id-header=true`), so controllers never read the
+  session or the header themselves.
 - `WebPage` (enum) is one table "page → roles allowed". It drives both the URL rules (a forbidden URL
   shows the 403 page) and the menu (a role only sees its links).
 - CSRF protection: every form contains a hidden token, so another website cannot submit forms as you.
@@ -219,8 +222,10 @@ one booking is `BOOKED`, the other is `WAITLISTED`, and `bookedCount` is 1.
 | `PerClassRule` / `PerAttendeeRule` | The two strategies (records). Their constructor rejects a rate ≤ 0 with `InvalidPaymentRuleException` |
 | `PayRuleType` (enum) | `PER_CLASS`, `PER_ATTENDEE`; `toRule(rate)` builds the matching strategy |
 | `Budget` | Money the gym plans to spend in a period. Separate from invoices and payments (the brief says they are different concepts) |
-| `AppUser` | A staff login: username, display name, role, BCrypt password hash. `changeRole()`. `equals()` compares usernames |
-| `Role` (enum) | The five roles |
+| `Person` (abstract) | Everybody: name, email, phone, login (username + BCrypt hash). One table for all subclasses (`SINGLE_TABLE`). Abstract `getRole()`; the `can...` methods (`canBookFor`, `canManage`, `canManageBilling`, `canEditUsers`, `canDelete`, `canSeeAllClients`, `canViewMember`) say "no" or "yes" by default and each subclass overrides the ones its role changes: **overriding + dynamic binding** |
+| `Member` / `Coach` / `Receptionist` / `FinanceOfficer` / `Admin` | The five kinds of person. `Member` is the client: member code, balance, membership, reminder choice; `canBookFor` and `canViewMember` are true only for themself |
+| `PasswordResetToken` | A one-time, one-hour link to choose a new password (the token is a secret: `toString()` never shows it) |
+| `Role` (enum) | The six roles |
 | `AuditEntry` | Who changed what, old and new value, when |
 | `NotificationLog` | A notification that was "sent": recipient, channel, message, time |
 
@@ -229,7 +234,7 @@ one booking is `BOOKED`, the other is `WAITLISTED`, and `bookedCount` is 1.
 Interfaces that extend `JpaRepository<Entity, Long>`. Spring writes the code: `save`, `findById`,
 `findAll`, plus queries **derived from the method name**, e.g.
 `findByMemberOrderByIssueDateDesc(member)` → "invoices of this member, newest first".
-One repository per entity: `AppUser`, `AuditEntry`, `Booking`, `Budget`, `ClassSession`, `Coach`,
+One repository per entity: `Person` (all staff and clients), `PasswordResetToken`, `AuditEntry`, `Booking`, `Budget`, `ClassSession`, `Coach`,
 `Invoice`, `Member`, `MembershipPlan`, `NotificationLog`, `Payment`, `PerformanceRecord`.
 `ClassSessionRepository.findConflictCandidates` is the one written query (JPQL): sessions of the same
 coach **or** room around a time, used by rule 1.
@@ -238,8 +243,8 @@ coach **or** room around a time, used by rule 1.
 
 | Class | In simple words |
 |---|---|
-| `AccessControl` | `require(actorId, roles…)`: loads the user and throws 403 if the role is not allowed. Used by every service |
-| `MemberService` | Register (next code `MEM-xxxx`), search, get members |
+| `AccessControl` | `require(actorId, roles…)`, `requireStaff`, `requireCanView(actor, member)`: load the user and throw 403 if not allowed. Used by every service |
+| `MemberService` | Register at the desk, **client sign-up** (password rules, unique email, welcome e-mail), search, get, a client edits their own details and changes their password |
 | `MembershipService` | Sell a plan (invoices the first month), preview and do an upgrade (rule 5, audited), freeze/unfreeze |
 | `ScheduleService` | Create a session (rule 1), cancel a session (credits back + notifications), list sessions and coaches |
 | `BookingService` | Book (rule 2 + locking), cancel (rule 3), mark attended / no-show, confirm attendance |
@@ -249,13 +254,19 @@ coach **or** room around a time, used by rule 1.
 | `CoachPayService` | Rule 6: pay for one session or for a coach over a date range; audited |
 | `CoachPayLine` / `CoachPayReport` | One row of the pay report / the whole report with the total |
 | `PerformanceService` | Rule 7 for records: HYROX coach writes HYROX, strength coach writes strength, receptionist cannot read |
-| `ReminderService` | Rule 4: `@Scheduled` job + manual trigger; never sends the same reminder twice |
-| `NotificationSender` (interface) | `send(member, channel, message)` |
-| `ConsoleNotificationSender` | The implementation: logs the message with SLF4J and saves a `NotificationLog` row (no real email) |
+| `ReminderService` | Rule 4: `@Scheduled` job + manual trigger; class reminders (unless switched off), plan-ending and overdue-invoice e-mails; never sends the same one twice |
+| `NotificationSender` (interface) | `send(member, channel, message)`, and a version with an attachment |
+| `ConsoleNotificationSender` | The implementation: logs the message, saves a `NotificationLog` row (shown in "My e-mails") and gives the e-mail to `EmailOutbox`. A password-reset link is never logged |
+| `EmailOutbox` | Writes each e-mail as a text file in `data/outbox/` (file writing, from the syllabus) |
+| `CalendarFile` | Builds the iCalendar (`.ics`) text of a booking by hand, so a client can add the class to their calendar |
+| `WaitlistService` | Moves waitlisted people into free spots (first in line first, skipping those who cannot book) |
+| `ScheduleGeneratorService` | Fills the next weeks from a weekly template; never duplicates, respects coach and room rules |
+| `PasswordResetService` | "Forgot password": one-time link by e-mail, same answer for any e-mail |
+| `DataExportService` | Writes the readable JSON copy of all the data (never passwords) |
 | `NotificationService` | Lists the sent notifications |
 | `AuditService` | Writes and lists audit entries |
 | `DashboardService` / `DashboardSummary` | Members, today's sessions, active waitlists, outstanding total |
-| `UserService` | Admin: list users, change a role (not your own, not to the same role), audited |
+| `UserService` | Admin: list users, edit a person's details, delete a client (never staff, never someone who owes money), audited |
 
 ### `exception`
 
@@ -304,7 +315,7 @@ service method, return a response DTO.
 | Class | In simple words |
 |---|---|
 | `SecurityConfig` | Two security setups: `/api/**` (HTTP Basic or `X-User-Id`, no session) and the web pages (login form, session, CSRF, URL rules from `WebPage`, 403 page) |
-| `BoxManagerUserDetails` / `BoxManagerUserDetailsService` | How Spring Security loads a user from `AppUserRepository` for login |
+| `BoxManagerUserDetails` / `BoxManagerUserDetailsService` | How Spring Security loads a user from `PersonRepository` for login (the username may be an e-mail, any letter case) |
 | `ActingUser` / `ActingUserArgumentResolver` / `WebConfig` | The `@ActingUser` parameter: the logged-in user's id, or the `X-User-Id` header |
 | `AppConfig` | Shared beans: the `Clock` (services ask it for "now", so tests can freeze time) and the BCrypt `PasswordEncoder`; turns on `@Scheduled` |
 | `DataLoader` | Creates the sample data at startup (users, coaches, plans, members, sessions, bookings, invoices, records, budget) |
@@ -314,7 +325,7 @@ service method, return a response DTO.
 
 ## 9. Testing
 
-- **238 tests**, all green with `mvn test`.
+- **328 tests**, all green with `mvn clean verify`.
 - **131 unit tests** (the guide asks for at least 25): 71 on the services with **Mockito** (the repositories
   are mocks, so no database), 60 on the model classes. Names say what they prove, e.g.
   `bookClass_waitlistsMemberWhenSessionFull`, and each one follows **Arrange – Act – Assert**; errors are
@@ -322,10 +333,10 @@ service method, return a response DTO.
 - Every key area has a normal case and an error/edge case: money (proration, invoices, outstanding),
   both pay rules and ineligible sessions, schedule conflicts, booking/waitlist/promotion, late cancel,
   role checks, validation.
-- **107 integration and web tests** (bonus in the guide): `@SpringBootTest` page tests with the real
+- **Integration and web tests** (bonus in the guide; about 190): `@SpringBootTest` page tests with the real
   sample data, `@WebMvcTest` tests of the web layer with mocked services (login, one page per role, a
   receptionist gets 403 on coach pay), and the concurrent booking test.
-- **JaCoCo**: line coverage of the `service` package is 95.9 %; the build fails below 70 %.
+- **JaCoCo**: line coverage of the `service` package is 94 %; the build fails below 70 %.
   Report: `target/site/jacoco/index.html`.
 
 ---
@@ -345,7 +356,7 @@ service method, return a response DTO.
 | `BigDecimal` | All money; `setScale(2, RoundingMode.HALF_UP)` in proration, pay rules and formatting |
 | Inheritance, `super`, constructor chaining | `Member` and `Coach` call `super(...)` (`Person`); plans and records likewise; `toString()` uses `super.toString()` |
 | Overriding | `hasQuotaLeft` in each plan, `summary()` in each record, `toString()`/`equals()` |
-| `Object`, `toString()`, `equals()` | `toString()` in the main model classes; `equals()`/`hashCode()` in `Invoice` (code), `Member` (member code), `AppUser` (username) — tests in `ToStringAndEqualsTest` |
+| `Object`, `toString()`, `equals()` | `toString()` in the main model classes; `equals()`/`hashCode()` in `Invoice` (code) and `Member` (member code) — tests in `ToStringAndEqualsTest` |
 | Dynamic binding | `plan.hasQuotaLeft(...)`, `rule.calculate(session)`, `record.summary()`: the method of the real object runs |
 | Casting, `instanceof` | The `equals()` methods; `PerformanceRecordResponse.from` checks whether a record is HYROX or strength |
 | `ArrayList`, `List`, `Map`, `Optional` | Invoice payments, coach pay lines; `Optional` for "maybe" results (late-fee invoice, promoted booking); `Map` of field errors in `ErrorResponse` |
@@ -376,7 +387,11 @@ anything else. These are the exceptions we kept, and why:
 | **`@Scheduled`** | Rule 4 needs reminders to go out automatically | "Spring calls `ReminderService.scheduledReminders()` every 15 minutes; the button calls the same logic." |
 | **Threads in one test** | To prove the locking works when two bookings really happen at the same time | "It is a bonus integration test; the locking itself is `@Version`, which the guide recommends." |
 | **Records, `switch` with `->`, `instanceof` with a variable** | Shorter modern Java 21 syntax | "A record is an immutable class written in one line. `instanceof Hyrox h` is `instanceof` + cast in one step." |
-| **`@ActingUser` annotation and resolver** | Avoid repeating "who is the user?" in about 70 controller methods | "It reads the logged-in user's id (or the `X-User-Id` header) and passes it to the controller method." |
+| **`@ActingUser` annotation and resolver** | Avoid repeating "who is the user?" in about 70 controller methods | "It reads the logged-in user's id and passes it to the controller method." |
+| **Jackson `ObjectMapper`** (JSON copy) | Writes `data/boxmanager-export.json` | "It comes with Spring Web, which the guide allows. The copy is only for reading; the real storage is the H2 file." |
+| **H2 as a file** (`jdbc:h2:file:`) | Data must survive a restart for a real gym | "Same H2 the guide recommends; only the URL changes from memory to a file." |
+| **iCalendar `.ics` text** | A client adds classes to their own calendar | "It is plain text written with a `StringBuilder`; no library." |
+| **A demo payment and no mail server** | A real payment provider or SMTP library is outside the syllabus | "Payments are recorded like real ones but nobody is charged; e-mails are text files in `data/outbox/`." |
 
 ---
 
@@ -422,11 +437,54 @@ exception happens halfway, the changes are undone (rollback).
 we prepare (`when(...).thenReturn(...)`), the service runs for real, and we check the result or
 `verify(...)` the calls.
 
-**Why an in-memory H2 database?** The guide recommends it: it needs no installation, and the sample
-data is identical at every start, which makes the demo repeatable.
+**Why an H2 database in a file?** The guide recommends H2: it needs no installation. A file (instead of
+memory) keeps the clients' data when the application restarts; deleting the `data/` folder gives back the
+identical sample data, so the demo is still repeatable.
 
 **How is the €45.00 upgrade calculated?** `90 × 15 ÷ 30 = 45`, using `BigDecimal.multiply` then `divide`
 with 2 decimals and HALF_UP (`MembershipPlan.proratedPrice`).
 
 **What is the difference between a budget, an invoice and a payment?** A budget is money the gym plans to
 spend; an invoice is money a member owes; a payment is money received against an invoice.
+
+---
+
+## 13. The client platform (second part of the project)
+
+The first part was a management tool for staff. The second part turns it into a website a real gym can use.
+What was added, in the order a client meets it:
+
+1. **Sign-up** (`RegistrationWebController`, `RegisterClientRequest`, `MemberService.signUp`): first name, last
+   name, e-mail, password (8+ characters, typed twice). The e-mail is the login and must be unique. After
+   signing up the client is logged in at once (the controller puts the user in the session by hand).
+2. **A client sees only their own data**: `Person.canSeeAllClients()` and `Person.canViewMember(member)` answer
+   "yes" for staff and `Member` overrides them (**overriding**). `AccessControl.requireStaff` and
+   `requireCanView` use them in the services, so it also protects the REST API. Tests with a client's login
+   try every URL that must stay closed (`ClientPrivacyIntegrationTest`).
+3. **The client portal** (`ClientPortalWebController`, pages under `/my/...`): home, schedule with booking,
+   bookings, plan, invoices, results, e-mails, profile. The schedule is built with small records
+   (`ClientSession`, `ClientDay`) that say what the client can do with each class.
+4. **Plans and money**: `MembershipService.sellPlan` lets a client buy a plan for themself, but only when they
+   have none, it ended or its classes are used up. `InvoiceService.payOwnInvoice` lets them pay their own
+   invoice (a demo payment). A plan that ended, or that ends before the class date, blocks booking
+   (`Membership.isExpiredOn`).
+5. **E-mails** (`NotificationSender` → `ConsoleNotificationSender` → `EmailOutbox`): each e-mail is a text file in
+   `data/outbox/`. Sent for: welcome, booking confirmed, waitlist joined, promoted from the waitlist, booking
+   cancelled, class cancelled, reminder, invoice issued, payment received, plan ending, overdue invoice,
+   password reset.
+6. **Calendar** (`CalendarFile`, `/my/bookings/calendar.ics`): the `.ics` text format is simple lines
+   (`BEGIN:VEVENT`, `DTSTART`, `SUMMARY`...). Google, Apple and Outlook calendars import it.
+7. **The timetable** (`ScheduleGeneratorService`): a list of "slots" (type, days, time) is turned into classes for
+   the next weeks. It reuses the rules of `ScheduleService`. Important detail: a busy coach or room is answered
+   with an empty `Optional`, not with an exception, because an exception inside a transaction would mark the
+   whole transaction as "rollback only" even if we catch it (the generator test found this).
+8. **Forgot password** (`PasswordResetService`): a long random token (`SecureRandom`, 32 bytes) valid for one hour
+   and one use. The page answers the same for any e-mail. The link is only in the e-mail file; the log that staff
+   can read says just "a link was sent".
+9. **Storage**: the H2 file `data/boxmanager.mv.db` (`ddl-auto=update`, so data is kept) and a readable JSON copy
+   (`DataExportService`). `DB_CLOSE_ON_EXIT=FALSE` lets Spring close the database after the last JSON copy.
+
+Likely questions: *Why is the client's e-mail the username?* (one less thing to remember, and it must be unique
+anyway). *Why is `X-User-Id` off?* (it identifies a user without a password). *Why does a client never see the
+class list with names?* (`BookingService.listForSession` needs `requireStaff`). *What if two people pay or book at
+once?* (booking: `@Version`; payment: the second one finds the invoice already paid and gets an error).

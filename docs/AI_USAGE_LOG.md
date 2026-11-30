@@ -32,8 +32,9 @@ as long as its use is documented and the team can explain the result; this log i
 
 ## Numbers at the end of the project
 
-- 238 tests, all green: 131 unit tests (71 service, 60 model) and 107 integration/web tests.
-- JaCoCo line coverage of the `service` package: 95.9 % (minimum 70 %).
+- 328 tests, all green (`mvn clean verify`): unit tests with Mockito for the services and the model, and integration/web tests.
+  (Before the client platform: 238 tests, of which 131 unit tests.)
+- JaCoCo line coverage of the `service` package: 94 % (minimum 70 %).
 
 ## Per class
 
@@ -44,7 +45,7 @@ as long as its use is documented and the team can explain the result; this log i
 
 | Class | What the AI generated | How it is tested | Reviewed by (team) |
 |---|---|---|---|
-| `AppUser` | A staff user. | `ApiSmokeIntegrationTest`, `AuditNotificationUserPagesIntegrationTest`, `ConcurrentBookingIntegrationTest` … | |
+| `Person` / `Member` / `Coach` / `Receptionist` / `FinanceOfficer` / `Admin` | Everybody who uses the system; the role is the class (replaced `AppUser`). | `ToStringAndEqualsTest`, `TestPeople` and most integration tests | |
 | `AuditEntry` | One change to a price, payment, invoice or pay rule, with old and new values. | Indirectly, through the services and pages that use it | |
 | `Booking` | A member's place in a class: confirmed, waitlisted, or already finished (attended/no-show/cancelled). | `BookingControllerWebTest`, `BookingServiceTest`, `BookingTest` … | |
 | `BookingStatus` | Enum: BOOKED, WAITLISTED, ATTENDED, CANCELLED, NO_SHOW. | `BookingServiceTest`, `BookingTest`, `ConcurrentBookingIntegrationTest` … | |
@@ -76,7 +77,7 @@ as long as its use is documented and the team can explain the result; this log i
 
 | Class | What the AI generated | How it is tested | Reviewed by (team) |
 |---|---|---|---|
-| `AppUserRepository` | Spring Data JPA repository for AppUser (queries derived from method names). | `ApiSmokeIntegrationTest`, `AuditNotificationUserPagesIntegrationTest`, `BookingServiceTest` … | |
+| `PersonRepository` | Spring Data JPA repository for every person (login lookup ignores case, e-mail check). | `ApiSmokeIntegrationTest`, `ClientRegistrationIntegrationTest`, `BookingServiceTest` … | |
 | `AuditEntryRepository` | Spring Data JPA repository for AuditEntry (queries derived from method names). | `AuditNotificationUserPagesIntegrationTest`, `PerformanceBillingCoachPayPagesIntegrationTest` | |
 | `BookingRepository` | Spring Data JPA repository for Booking (queries derived from method names). | `BookingServiceTest`, `ConcurrentBookingIntegrationTest`, `DataLoaderIntegrationTest` … | |
 | `BudgetRepository` | Spring Data JPA repository for Budget (queries derived from method names). | Indirectly, through the services and pages that use it | |
@@ -222,7 +223,7 @@ as long as its use is documented and the team can explain the result; this log i
 | `AppConfig` | Shared beans. | Indirectly, through the services and pages that use it | |
 | `BoxManagerUserDetails` | The logged-in user as Spring Security sees it. | `WebPagesWebMvcTest` | |
 | `BoxManagerUserDetailsService` | Loads staff users for login (web form and API HTTP Basic). | Indirectly, through the services and pages that use it | |
-| `DataLoader` | Loads demo data at startup (in-memory H2, so it is fresh on every run). | Indirectly, through the services and pages that use it | |
+| `DataLoader` | Loads demo data the first time the application starts (the data is kept in an H2 file). | Indirectly, through the services and pages that use it | |
 | `OpenApiConfig` | Swagger UI setup. | Indirectly, through the services and pages that use it | |
 | `SecurityConfig` | Two security setups: /api/ (Postman, Swagger): stateless, no CSRF. | `BookingControllerWebTest`, `WebPagesWebMvcTest` | |
 | `WebConfig` | Registers the @ActingUser argument resolver. | Indirectly, through the services and pages that use it | |
@@ -253,3 +254,41 @@ as long as its use is documented and the team can explain the result; this log i
 | `README.md`, `running-instructions.txt` | Build/run steps, accounts, user guide per role, rules, tests | Commands run as written on a clean build | |
 | `docs/STUDY_GUIDE.md` | Explanation of every class, rule and the locking approach | Cross-checked against the code | |
 | `docs/AI_USAGE_LOG.md` | This file (per-class table generated from the code and the tests) | Test names found automatically | |
+
+## Second part: the client platform (added later)
+
+After the first part was finished and reviewed, the team asked for the application to be usable by a real
+gym's clients: sign-up, plan purchase, online booking, e-mails and calendar, a realistic timetable, and data that
+survives a restart. The AI wrote a plan (`docs/PLAN_PLATAFORMA_CLIENTE.md`), reviewed it against the code, and
+then built it in eight phases. After each phase the whole build had to pass, and the last phases were also
+checked on the real JAR (sign up, buy, pay, book, read the e-mail file, restart and check the data).
+
+### Problems the checks caught in this part
+
+| Problem | How it was found | Fix |
+|---|---|---|
+| The tests did not compile after the `AppUser` → `Person` restructuring, but a quick compile looked fine | `mvn clean` (old classes in `target` hid the errors) | Tests moved to the `Person` model; `TestPeople` helper |
+| Saving any coach or receptionist failed: `Member.balance` was `NOT NULL` in a table shared by all people | Integration tests failing at startup | Column made nullable (Java still starts it at zero) |
+| A client could list all clients, class lists with names, the gym totals and notifications through the API | Reviewing every `requireActor` call before opening the client portal | `canSeeAllClients` / `canViewMember`, `requireStaff` / `requireCanView`, and a test per URL |
+| The `X-User-Id` header allowed acting as any user without a password (dangerous with public sign-up) | Same review | Header switched off by default; test that it is refused |
+| Registration only checked the username, so an e-mail already used at the front desk could register again | Writing the "e-mail already in use" test | E-mail uniqueness check |
+| The final JSON copy failed at shutdown: H2 closed itself before Spring | Real run: restart test and `data/boxmanager.trace.db` | `DB_CLOSE_ON_EXIT=FALSE` |
+| The JSON copy file was created with permissions `600` | Real run, `ls -la` | The file is written with normal permissions |
+| The timetable generator lost all its work: a caught exception still marked the transaction "rollback only" | Generator integration test (`UnexpectedRollback`) | Busy slots now return `Optional.empty()` instead of throwing |
+| Plans never expired: a client could book with a plan that ended months ago | Reading `requireCanBook` while writing the plan-renewal rule | Plan-date checks in `BookingService` and `WaitlistService`, with tests |
+| A password-reset link would have been readable by staff in the notification log | Design review of the log | The log stores a generic text; only the e-mail file holds the link |
+| Tests of different classes shared the same in-memory database (same Spring context) and one changed a sample client's name | A waitlist test failed with "Ortega-Updated" | Tests that change data now create their own clients |
+
+### Classes added in this part
+
+| Class | What it does | Tests | Reviewed by |
+|---|---|---|---|
+| `DataExportService`, `DataExportRunner` | Readable JSON copy of all data (no passwords), at startup, shutdown and on request | `DataExportServiceIntegrationTest` | |
+| `RegistrationWebController`, `RegisterClientRequest` | Public sign-up page; logs the new client in | `ClientRegistrationIntegrationTest`, `ClientJourneyIntegrationTest` | |
+| `ClientPortalWebController`, `ClientSession`, `ClientDay`, `UpdateProfileRequest`, `ChangePasswordRequest` | The client's pages under `/my/...`: schedule and booking, bookings, plan, invoices, results, e-mails, profile, calendar downloads | `ClientPortalIntegrationTest`, `ClientJourneyIntegrationTest` | |
+| `EmailOutbox`, `CalendarFile` | E-mails as text files; `.ics` text of a booking | `EmailAndCalendarTest` | |
+| `ScheduleGeneratorService`, `ScheduleGeneratorRunner` | Fills the next weeks from a weekly template | `ScheduleGeneratorIntegrationTest` | |
+| `PasswordResetService`, `PasswordResetToken`, `PasswordResetTokenRepository`, `PasswordResetWebController` | "Forgot password" by one-time link | `PasswordResetIntegrationTest` | |
+| `WaitlistService` | Moves people from the waitlist into free spots | `BookingServiceTest`, `SessionPageIntegrationTest` | |
+| Changes in `MembershipService`, `InvoiceService`, `BookingService`, `ReminderService`, `MemberService`, `DashboardService` | Client purchase and own payment, plan-date rules, e-mails, new reminders, client sign-up and profile, dashboard figures | The matching `...ServiceTest` classes | |
+| Templates `register`, `forgot-password`, `reset-password`, `my/*` | The new pages | Page tests above | |

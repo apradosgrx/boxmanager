@@ -48,6 +48,30 @@
         </div>
     </div>
 
+    <div class="row g-3 mb-4">
+        <div class="col-sm-6 col-xl-4">
+            <div class="card bm-stat bm-stat-money h-100"><div class="card-body">
+                <div class="bm-stat-label">Received this month</div>
+                <div class="bm-stat-value"
+                     th:text="|€ ${#numbers.formatDecimal(dashboard.paidThisMonth, 1, 'COMMA', 2, 'POINT')}|">€ 0.00</div>
+            </div></div>
+        </div>
+        <div class="col-sm-6 col-xl-4">
+            <div class="card bm-stat h-100"><div class="card-body">
+                <div class="bm-stat-label">Overdue invoices</div>
+                <div class="bm-stat-value" th:text="${dashboard.overdueInvoices}">0</div>
+                <div class="bm-stat-note">Those clients cannot book until they pay</div>
+            </div></div>
+        </div>
+        <div class="col-sm-6 col-xl-4">
+            <div class="card bm-stat h-100"><div class="card-body">
+                <div class="bm-stat-label">Plans ending within a week</div>
+                <div class="bm-stat-value" th:text="${dashboard.plansEndingSoon}">0</div>
+                <div class="bm-stat-note">They get a renewal e-mail automatically</div>
+            </div></div>
+        </div>
+    </div>
+
     <div class="card">
         <div class="card-header bm-card-header">Today's schedule</div>
         <div th:if="${#lists.isEmpty(dashboard.todaySessions)}" class="card-body text-muted">

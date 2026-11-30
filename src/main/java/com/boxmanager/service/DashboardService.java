@@ -3,6 +3,7 @@ package com.boxmanager.service;
 import com.boxmanager.model.Booking;
 import com.boxmanager.model.BookingStatus;
 import com.boxmanager.model.ClassSession;
+import com.boxmanager.model.Member;
 import com.boxmanager.model.SessionStatus;
 import com.boxmanager.repository.BookingRepository;
 import com.boxmanager.repository.ClassSessionRepository;
@@ -37,7 +38,7 @@ public class DashboardService {
     }
 
     public DashboardSummary summary(Long actorId) {
-        access.requireActor(actorId);
+        access.requireStaff(actorId); // totals of the whole gym: not for clients
         LocalDate today = LocalDate.now(clock);
         List<ClassSession> todaySessions = sessions.findByStartBetweenOrderByStartAsc(
                 today.atStartOfDay(), today.plusDays(1).atStartOfDay());
@@ -45,7 +46,10 @@ public class DashboardService {
                 .filter(b -> b.getSession().getStatus() == SessionStatus.SCHEDULED)
                 .toList();
         long activeWaitlists = waiting.stream().map(b -> b.getSession().getId()).distinct().count();
+        long plansEndingSoon = members.findAll().stream().map(Member::getMembership)
+                .filter(m -> m != null && !m.isExpiredOn(today) && !m.getEndDate().isAfter(today.plusDays(7))).count();
         return new DashboardSummary(members.count(), todaySessions, activeWaitlists, waiting.size(),
-                invoiceService.outstandingTotal());
+                invoiceService.outstandingTotal(), invoiceService.paidBetween(today.withDayOfMonth(1), today),
+                invoiceService.overdueCount(), plansEndingSoon);
     }
 }

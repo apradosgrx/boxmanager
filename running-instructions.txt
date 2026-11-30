@@ -19,32 +19,51 @@ BOXMANAGER - RUNNING INSTRUCTIONS
    java -jar target/boxmanager-1.0.0.jar
 
    Wait for the line "Started BoxManagerApplication" in the console (a few seconds).
-   The sample data is loaded right after it; the console then lists the user accounts.
+   The sample data and the timetable are created right after it; the console then lists the
+   user accounts.
 
 4. OPEN
    Web interface:   http://localhost:8080
+   Sign up:         http://localhost:8080/register   (clients create their own account)
    Swagger (API):   http://localhost:8080/swagger-ui.html
    Port: 8080
 
-5. LOGIN (one account per role, sample data)
-   Role                  Username         Password            API X-User-Id
-   Receptionist          reception        reception123        1
-   HYROX coach           hyroxcoach       hyroxcoach123       2
-   Strength coach        strengthcoach    strengthcoach123    3
-   Finance               finance          finance123          4
-   System administrator  admin            admin123            5
+5. LOGIN (sample data)
+   Role                  Username         Password
+   Receptionist          reception        reception123
+   HYROX coach           hyroxcoach       hyroxcoach123      (second coach: hyroxcoach2 / hyroxcoach2123)
+   Strength coach        strengthcoach    strengthcoach123   (second coach: strengthcoach2 / strengthcoach2123)
+   Finance               finance          finance123
+   System administrator  admin            admin123
+   Clients               laura, diego, sofia, pablo      password = username + 123  (e.g. laura123)
 
-6. DATABASE
-   H2 in-memory database, configured automatically. No setup needed.
-   The sample data is created at every start and deleted when the application stops,
-   so every run starts from the same state.
+   New clients sign up on /register; their e-mail address is their login.
+   REST API: use HTTP Basic with the same username and password, for example:
+       curl -u reception:reception123 http://localhost:8080/api/dashboard
 
-7. RUN THE TESTS
-   ./mvnw test            (Windows: mvnw.cmd test)
+6. WHERE THE DATA IS (folder "data/", created next to where you start the JAR)
+   data/boxmanager.mv.db           the database (H2 file). Data SURVIVES a restart; the sample data
+                                   is loaded only the first time. Delete the "data" folder to start over.
+   data/boxmanager-export.json     a readable JSON copy of all the data (no passwords). Written at
+                                   startup, at shutdown and with the "Export data (JSON)" button on
+                                   the Users page (administrator).
+   data/outbox/                    every e-mail the system sends, as a text file (booking confirmations,
+                                   reminders, invoices, password-reset links...), plus the calendar
+                                   (.ics) file of each booking. Open the folder to read what a client gets.
+
+7. TRY THE CLIENT PATH (about 2 minutes)
+   a) Open http://localhost:8080/register, create an account (you are logged in at once).
+   b) My plan -> Choose a plan -> My invoices -> Pay now (demo payment: no card is charged).
+   c) Schedule -> Book a class. Look in data/outbox/ for the confirmation e-mail and its .ics file.
+   d) My bookings -> Calendar (downloads the .ics), or Cancel.
+   e) Log out, click "Forgot your password?" and look in data/outbox/ for the reset link.
+
+8. RUN THE TESTS
+   ./mvnw clean verify      (Windows: mvnw.cmd clean verify)
    Coverage report: target/site/jacoco/index.html
 
-8. STOP
-   Press Ctrl+C in the console where the JAR is running.
+9. STOP
+   Press Ctrl+C in the console where the JAR is running (the JSON copy is written as it stops).
 
 TROUBLESHOOTING
    - "Port 8080 was already in use": stop the other program, or run on another port:
@@ -52,5 +71,8 @@ TROUBLESHOOTING
      and open http://localhost:8081
    - "UnsupportedClassVersionError": the java command is older than Java 21.
      Install JDK 21 or point JAVA_HOME / PATH to it.
+   - "Database may be already in use": another BoxManager is still running with the same data folder.
+     Stop it first (only one program can use the database file).
    - A login fails right after starting: wait until the console shows the user accounts
      (the sample data is loaded just after "Started BoxManagerApplication").
+   - To go back to the sample data: stop the application and delete the "data" folder.

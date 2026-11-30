@@ -159,11 +159,13 @@ class WebPagesWebMvcTest {
     @Test
     void dashboard_asReceptionist_showsTheNumbersAndMembersMenu() throws Exception {
         when(dashboardService.summary(1L)).thenReturn(
-                new DashboardSummary(4, List.of(), 1, 2, new BigDecimal("125.00")));
+                new DashboardSummary(4, List.of(), 1, 2, new BigDecimal("125.00"), new BigDecimal("300.00"), 1, 2));
 
         mvc.perform(get("/dashboard").with(user(RECEPTION)))
                 .andExpect(status().isOk())
                 .andExpect(content().string(containsString("125.00")))
+                .andExpect(content().string(containsString("300.00")))
+                .andExpect(content().string(containsString("Received this month")))
                 .andExpect(content().string(containsString("href=\"/members\"")))
                 .andExpect(content().string(not(containsString("href=\"/coach-pay\""))));
     }
