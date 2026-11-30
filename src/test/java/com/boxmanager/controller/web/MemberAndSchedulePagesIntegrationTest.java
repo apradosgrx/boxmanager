@@ -94,7 +94,7 @@ class MemberAndSchedulePagesIntegrationTest {
                 .andExpect(view().name("members/form"))
                 .andExpect(content().string(containsString("is-invalid")))
                 .andExpect(content().string(containsString("must not be blank")))
-                .andExpect(content().string(containsString("must be a well-formed email address")))
+                .andExpect(content().string(containsString("must be a valid e-mail address")))
                 .andExpect(content().string(containsString("value=\"Kept\"")));
         assertThat(members.count()).isEqualTo(before);
     }

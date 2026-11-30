@@ -263,4 +263,15 @@ class ClientPortalIntegrationTest {
                 .andExpect(redirectedUrl("/my/profile"));
         assertThat(((Member) people.findByUsername(PROFILE_CLIENT).orElseThrow()).isRemindersEnabled()).isTrue();
     }
+
+    @Test
+    @WithUserDetails("laura")
+    void dashboardRedirect_forAClient_keepsTheMessageThatArrivedWithIt() throws Exception {
+        // After sign-up the message "Welcome..." travels /register -> /dashboard -> /my/home: it must reach the last page.
+        mvc.perform(get("/dashboard").flashAttr("successMessage", "Welcome to BoxManager!"))
+                .andExpect(redirectedUrl("/my/home"))
+                .andExpect(flash().attribute("successMessage", "Welcome to BoxManager!"));
+        mvc.perform(get("/my/home").flashAttr("successMessage", "Welcome to BoxManager!"))
+                .andExpect(content().string(containsString("Welcome to BoxManager!")));
+    }
 }

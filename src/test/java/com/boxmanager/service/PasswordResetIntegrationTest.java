@@ -169,4 +169,15 @@ class PasswordResetIntegrationTest {
 
         mvc.perform(formLogin("/login").user(EMAIL).password("brand-new-pass-9")).andExpect(authenticated());
     }
+
+    @Test
+    void reset_withAPasswordOfEmojisTooLongInBytes_isRefusedAndTheLinkStaysUsable() {
+        passwordReset.requestReset(EMAIL);
+        String token = openTokens().get(0).getToken();
+
+        assertThatThrownBy(() -> passwordReset.reset(token, "\uD83D\uDCAA".repeat(30)))
+                .isInstanceOf(InvalidRequestException.class).hasMessageContaining("bytes");
+
+        assertThat(passwordReset.isValid(token)).isTrue();
+    }
 }

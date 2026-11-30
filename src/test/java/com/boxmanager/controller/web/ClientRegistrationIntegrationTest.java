@@ -92,7 +92,7 @@ class ClientRegistrationIntegrationTest {
         mvc.perform(register("Ana", "not-an-email", "short", "short"))
                 .andExpect(status().isOk())
                 .andExpect(content().string(containsString("must have between 8 and 72 characters")))
-                .andExpect(content().string(containsString("must be a well-formed email address")));
+                .andExpect(content().string(containsString("must be a valid e-mail address")));
     }
 
     @Test
@@ -108,5 +108,98 @@ class ClientRegistrationIntegrationTest {
     @Test
     void loginPage_offersToCreateAnAccount() throws Exception {
         mvc.perform(get("/login")).andExpect(content().string(containsString("Create your account")));
+    }
+
+    // ---------- cases found by manual testing ----------
+
+    private static final String THIRTY_EMOJIS = "\uD83D\uDCAA".repeat(30); // 30 characters, 120 bytes in UTF-8
+
+    private boolean accountExists(String email) {
+        return people.findByUsername(email).isPresent();
+    }
+
+    @Test
+    void register_withAPasswordOfEmojis_thatIsTooLongInBytes_showsAMessageNotAnError500() throws Exception {
+        mvc.perform(register("Emi", "emoji.password@example.com", THIRTY_EMOJIS, THIRTY_EMOJIS))
+                .andExpect(status().isOk())
+                .andExpect(content().string(containsString("at most 72 bytes")));
+
+        assertThat(accountExists("emoji.password@example.com")).isFalse();
+    }
+
+    @Test
+    void register_withAPasswordOf18Emojis_exactly72Bytes_isAccepted() throws Exception {
+        String emojis = "\uD83D\uDCAA".repeat(18); // 72 bytes: the BCrypt limit
+        mvc.perform(register("Emi", "emoji.ok@example.com", emojis, emojis)).andExpect(redirectedUrl("/dashboard"));
+
+        assertThat(accountExists("emoji.ok@example.com")).isTrue();
+    }
+
+    @Test
+    void register_withAnEmailWithoutADomainEnding_isRefused() throws Exception {
+        for (String email : new String[]{"aprados@student", "a@b", "a@b.", "a@.com", "a b@example.com", "@example.com"}) {
+            mvc.perform(register("Dom", email, "secret-pass-1", "secret-pass-1"))
+                    .andExpect(status().isOk())
+                    .andExpect(content().string(containsString("must be a valid e-mail address")));
+            assertThat(accountExists(email)).as(email).isFalse();
+        }
+    }
+
+    @Test
+    void register_withSpacesAroundTheEmail_trimsThemAndCreatesTheAccount() throws Exception {
+        mvc.perform(register("Tri", "  trim.me@example.com  ", "secret-pass-1", "secret-pass-1"))
+                .andExpect(redirectedUrl("/dashboard"));
+
+        assertThat(accountExists("trim.me@example.com")).isTrue();
+        assertThat(people.findByUsername("trim.me@example.com").orElseThrow().getEmail()).isEqualTo("trim.me@example.com");
+    }
+
+    @Test
+    void register_withAnEmptyPassword_showsOneClearMessageNotTwo() throws Exception {
+        String page = mvc.perform(register("Emp", "empty.password@example.com", "", ""))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+
+        assertThat(page).contains("must not be blank").doesNotContain("between 8 and 72");
+        assertThat(accountExists("empty.password@example.com")).isFalse();
+    }
+
+    @Test
+    void register_withAnEmptyEmail_showsOnlyTheBlankMessage() throws Exception {
+        String page = mvc.perform(register("Emp", "", "secret-pass-1", "secret-pass-1"))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+
+        assertThat(page).contains("must not be blank").doesNotContain("valid e-mail address");
+    }
+
+    @Test
+    void validationMessages_areInEnglishWhateverLanguageTheBrowserAsksFor() throws Exception {
+        mvc.perform(register("", "x@example.com", "secret-pass-1", "secret-pass-1")
+                        .header("Accept-Language", "es-ES,es;q=0.9"))
+                .andExpect(status().isOk())
+                .andExpect(content().string(containsString("must not be blank")))
+                .andExpect(content().string(org.hamcrest.Matchers.not(containsString("no debe"))));
+        mvc.perform(register("A".repeat(61), "x@example.com", "secret-pass-1", "secret-pass-1")
+                        .header("Accept-Language", "es-ES"))
+                .andExpect(content().string(containsString("size must be between 0 and 60")));
+    }
+
+    @Test
+    @org.springframework.security.test.context.support.WithUserDetails("laura")
+    void register_whileSignedIn_doesNotSwitchToANewAccount() throws Exception {
+        mvc.perform(register("Dup", "second.account@example.com", "secret-pass-1", "secret-pass-1"))
+                .andExpect(redirectedUrl("/dashboard"))
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.flash()
+                        .attribute("warningMessage", containsString("already signed in")));
+
+        assertThat(accountExists("second.account@example.com")).isFalse();
+    }
+
+    @Test
+    @org.springframework.security.test.context.support.WithUserDetails("laura")
+    void registerPage_whileSignedIn_redirectsWithAWarning() throws Exception {
+        mvc.perform(get("/register"))
+                .andExpect(redirectedUrl("/dashboard"))
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.flash()
+                        .attribute("warningMessage", containsString("already signed in")));
     }
 }

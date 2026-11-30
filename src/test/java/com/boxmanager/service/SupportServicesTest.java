@@ -240,4 +240,15 @@ class SupportServicesTest {
         assertThrows(InvalidRequestException.class,
                 () -> service.signUp("Eva", "Park", "taken@boxmanager.test", null, "taken@boxmanager.test", "long-enough-1"));
     }
+
+    @Test
+    void passwordsOfEmojisThatAreTooLongInBytes_areRefusedByEveryWayOfChoosingOne() {
+        String emojis = "\uD83D\uDCAA".repeat(30); // 30 characters but 120 bytes: BCrypt would throw
+        MemberService service = new MemberService(members, users, new BCryptPasswordEncoder(4),
+                org.mockito.Mockito.mock(NotificationSender.class), new AccessControl(users));
+
+        assertThrows(InvalidRequestException.class,
+                () -> service.signUp("Eva", "Park", "eva@boxmanager.test", null, "eva@boxmanager.test", emojis));
+        assertThrows(InvalidRequestException.class, () -> MemberService.requireValidPassword(emojis));
+    }
 }

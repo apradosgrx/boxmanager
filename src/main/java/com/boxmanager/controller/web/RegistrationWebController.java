@@ -33,6 +33,9 @@ import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 @RequestMapping("/register")
 public class RegistrationWebController {
 
+    private static final String ALREADY_SIGNED_IN =
+            "You are already signed in. Log out first if you want to create another account.";
+
     private final MemberService memberService;
     private final SecurityContextRepository contextRepository = new HttpSessionSecurityContextRepository();
 
@@ -41,8 +44,9 @@ public class RegistrationWebController {
     }
 
     @GetMapping
-    public String form(Authentication authentication, Model model) {
+    public String form(Authentication authentication, Model model, RedirectAttributes redirect) {
         if (isLoggedIn(authentication)) {
+            redirect.addFlashAttribute(SessionWebController.WARNING_MESSAGE, ALREADY_SIGNED_IN);
             return "redirect:/dashboard";
         }
         model.addAttribute(WebForms.FORM, new RegisterClientRequest("", "", "", "", "", ""));
@@ -51,8 +55,13 @@ public class RegistrationWebController {
 
     @PostMapping
     public String register(@Valid @ModelAttribute(WebForms.FORM) RegisterClientRequest form, BindingResult result,
-                           HttpServletRequest request, HttpServletResponse response, Model model,
-                           RedirectAttributes redirect) {
+                           Authentication authentication, HttpServletRequest request, HttpServletResponse response,
+                           Model model, RedirectAttributes redirect) {
+        if (isLoggedIn(authentication)) {
+            // Somebody who is signed in must not switch to a new account without noticing.
+            redirect.addFlashAttribute(SessionWebController.WARNING_MESSAGE, ALREADY_SIGNED_IN);
+            return "redirect:/dashboard";
+        }
         if (!form.password().equals(form.confirmPassword()) && !result.hasFieldErrors("confirmPassword")) {
             result.rejectValue("confirmPassword", "mismatch", "The two passwords are not the same");
         }

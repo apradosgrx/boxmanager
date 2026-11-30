@@ -1,5 +1,6 @@
 package com.boxmanager.service;
 
+import com.boxmanager.dto.ValidPasswordValidator;
 import com.boxmanager.exception.InvalidRequestException;
 import com.boxmanager.exception.MemberNotFoundException;
 import com.boxmanager.model.Member;
@@ -20,8 +21,6 @@ import java.util.List;
 @Service
 @Transactional
 public class MemberService {
-
-    static final int MIN_PASSWORD_LENGTH = 8;
 
     private final MemberRepository members;
     private final PersonRepository people;
@@ -103,12 +102,14 @@ public class MemberService {
         people.save(actor);
     }
 
-    /** A password needs at least {@value #MIN_PASSWORD_LENGTH} characters (BCrypt reads at most 72). */
+    /**
+     * A password needs 8 to 72 characters and at most 72 bytes (BCrypt reads at most 72 bytes; an emoji takes
+     * 4). The rule is the same one the forms use ({@link ValidPasswordValidator}).
+     */
     static void requireValidPassword(String password) {
-        if (password == null || password.length() < MIN_PASSWORD_LENGTH || password.length() > 72) {
-            throw new InvalidRequestException("The password must have between " + MIN_PASSWORD_LENGTH
-                    + " and 72 characters");
-        }
+        ValidPasswordValidator.problem(password).ifPresent(problem -> {
+            throw new InvalidRequestException("The password " + problem);
+        });
     }
 
     private Member newMember(String firstName, String lastName, String email, String phone) {
