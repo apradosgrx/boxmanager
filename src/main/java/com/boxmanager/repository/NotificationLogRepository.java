@@ -10,5 +10,9 @@ public interface NotificationLogRepository extends JpaRepository<NotificationLog
 
     List<NotificationLog> findAllByOrderBySentAtDesc();
 
+    List<NotificationLog> findByRecipient(Member recipient);
+
+    List<NotificationLog> findByRecipientOrderBySentAtDesc(Member recipient);
+
     boolean existsByRecipientAndChannelAndMessage(Member recipient, String channel, String message);
 }

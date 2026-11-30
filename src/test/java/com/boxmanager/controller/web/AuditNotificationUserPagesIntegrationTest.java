@@ -1,9 +1,10 @@
 package com.boxmanager.controller.web;
 
 import com.boxmanager.dto.AuditEntryResponse;
-import com.boxmanager.model.AppUser;
+import com.boxmanager.TestPeople;
+import com.boxmanager.model.Person;
 import com.boxmanager.model.Role;
-import com.boxmanager.repository.AppUserRepository;
+import com.boxmanager.repository.PersonRepository;
 import com.boxmanager.repository.AuditEntryRepository;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -32,7 +33,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 /**
  * Audit log (FINANCE, SYS_ADMIN), notifications (RECEPTIONIST, SYS_ADMIN) and users (SYS_ADMIN) pages,
- * plus the REST endpoint for role changes. Role changes are made on new users created by the test,
+ * plus the REST endpoints for editing users. Changes are made on new users created by the test,
  * never on the sample accounts other tests log in with.
  */
 @SpringBootTest
@@ -40,15 +41,15 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 class AuditNotificationUserPagesIntegrationTest {
 
     @Autowired private MockMvc mvc;
-    @Autowired private AppUserRepository users;
+    @Autowired private PersonRepository users;
     @Autowired private AuditEntryRepository audit;
 
-    private AppUser sampleUser(String username) {
+    private Person sampleUser(String username) {
         return users.findByUsername(username).orElseThrow();
     }
 
-    private AppUser newUser(String username, Role role) {
-        return users.save(new AppUser(username, "Temp " + username, role, "not-a-real-hash"));
+    private Person newUser(String username, Role role) {
+        return users.save(TestPeople.of(role, username));
     }
 
     // ---------- audit log ----------
@@ -123,41 +124,69 @@ class AuditNotificationUserPagesIntegrationTest {
 
     @Test
     @WithUserDetails("admin")
-    void users_asAdmin_listsAccountsAndProtectsOwnRole() throws Exception {
+    void users_asAdmin_listsAccountsWithSaveAndDelete() throws Exception {
         mvc.perform(get("/users"))
                 .andExpect(status().isOk())
                 .andExpect(content().string(containsString("reception")))
                 .andExpect(content().string(containsString("strengthcoach")))
-                .andExpect(content().string(containsString("You cannot change your own role.")))
+                .andExpect(content().string(containsString("Save")))
                 .andExpect(content().string(not(containsString("passwordHash"))));
     }
 
     @Test
     @WithUserDetails("admin")
-    void changeRole_asAdmin_savesAndAudits() throws Exception {
-        AppUser temp = newUser("temp.role", Role.RECEPTIONIST);
+    void updateUser_asAdmin_savesAndAudits() throws Exception {
+        Person temp = newUser("temp.edit", Role.RECEPTIONIST);
 
-        mvc.perform(post("/users/{id}/role", temp.getId()).with(csrf()).param("role", "FINANCE"))
+        mvc.perform(post("/users/{id}", temp.getId()).with(csrf())
+                        .param("firstName", "Rita").param("lastName", "Edited")
+                        .param("email", "rita.edited@boxmanager.test").param("phone", "+34 600 000 000"))
                 .andExpect(redirectedUrl("/users"))
-                .andExpect(flash().attribute("successMessage", containsString("is now FINANCE")));
+                .andExpect(flash().attribute("successMessage", containsString("Rita Edited")));
 
-        assertThat(users.findById(temp.getId()).orElseThrow().getRole()).isEqualTo(Role.FINANCE);
-        assertThat(audit.findAll()).anyMatch(e -> e.getAction().equals("USER_ROLE_CHANGED")
-                && e.getEntity().equals("User temp.role") && "RECEPTIONIST".equals(e.getOldValue())
-                && "FINANCE".equals(e.getNewValue()) && e.getUserName().equals("admin"));
+        Person saved = users.findById(temp.getId()).orElseThrow();
+        assertThat(saved.getFullName()).isEqualTo("Rita Edited");
+        assertThat(saved.getEmail()).isEqualTo("rita.edited@boxmanager.test");
+        assertThat(audit.findAll()).anyMatch(e -> e.getAction().equals("USER_UPDATED")
+                && e.getEntity().equals("User temp.edit") && e.getUserName().equals("admin"));
     }
 
     @Test
     @WithUserDetails("admin")
-    void changeRole_ownRole_returnsWithRedAlert() throws Exception {
-        AppUser admin = sampleUser("admin");
+    void updateUser_withInvalidEmail_returnsWithRedAlertAndChangesNothing() throws Exception {
+        Person temp = newUser("temp.badmail", Role.FINANCE);
 
-        mvc.perform(post("/users/{id}/role", admin.getId()).with(csrf())
-                        .header("Referer", "http://localhost/users").param("role", "FINANCE"))
+        mvc.perform(post("/users/{id}", temp.getId()).with(csrf())
+                        .param("firstName", "Fiona").param("lastName", "Edited").param("email", "not-an-email"))
                 .andExpect(redirectedUrl("/users"))
-                .andExpect(flash().attribute("errorMessage", containsString("You cannot change your own role")));
+                .andExpect(flash().attribute("errorMessage", containsString("Check the details")));
 
-        assertThat(users.findById(admin.getId()).orElseThrow().getRole()).isEqualTo(Role.SYS_ADMIN);
+        assertThat(users.findById(temp.getId()).orElseThrow().getLastName()).isEqualTo("Test");
+    }
+
+    @Test
+    @WithUserDetails("admin")
+    void deleteClient_asAdmin_removesTheClientAndAudits() throws Exception {
+        Person client = newUser("temp.client", Role.CLIENT);
+
+        mvc.perform(post("/users/{id}/delete", client.getId()).with(csrf()))
+                .andExpect(redirectedUrl("/users"))
+                .andExpect(flash().attribute("successMessage", containsString("was deleted")));
+
+        assertThat(users.findById(client.getId())).isEmpty();
+        assertThat(audit.findAll()).anyMatch(e -> e.getAction().equals("CLIENT_DELETED")
+                && e.getEntity().equals("User temp.client") && e.getUserName().equals("admin"));
+    }
+
+    @Test
+    @WithUserDetails("admin")
+    void deleteStaff_asAdmin_isRefusedAndTheAccountStays() throws Exception {
+        Person staff = newUser("temp.staff", Role.RECEPTIONIST);
+
+        mvc.perform(post("/users/{id}/delete", staff.getId()).with(csrf()))
+                .andExpect(status().isForbidden());
+
+        assertThat(users.findById(staff.getId())).isPresent();
     }
 
     @Test
@@ -169,17 +198,17 @@ class AuditNotificationUserPagesIntegrationTest {
     // ---------- REST API ----------
 
     @Test
-    void changeRoleApi_asAdmin_returnsUpdatedUser_andReceptionistGets403() throws Exception {
-        AppUser temp = newUser("temp.api", Role.STRENGTH_COACH);
-        String body = "{\"role\":\"HYROX_COACH\"}";
+    void updateUserApi_asAdmin_returnsUpdatedUser_andReceptionistGets403() throws Exception {
+        Person temp = newUser("temp.api", Role.STRENGTH_COACH);
+        String body = "{\"firstName\":\"Marco\",\"lastName\":\"Api\",\"email\":\"marco.api@boxmanager.test\"}";
 
-        mvc.perform(put("/api/users/{id}/role", temp.getId()).contentType(MediaType.APPLICATION_JSON).content(body)
+        mvc.perform(put("/api/users/{id}", temp.getId()).contentType(MediaType.APPLICATION_JSON).content(body)
                         .header("X-User-Id", sampleUser("admin").getId()))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.role").value("HYROX_COACH"))
+                .andExpect(jsonPath("$.email").value("marco.api@boxmanager.test"))
                 .andExpect(jsonPath("$.passwordHash").doesNotExist());
 
-        mvc.perform(put("/api/users/{id}/role", temp.getId()).contentType(MediaType.APPLICATION_JSON).content(body)
+        mvc.perform(put("/api/users/{id}", temp.getId()).contentType(MediaType.APPLICATION_JSON).content(body)
                         .header("X-User-Id", sampleUser("reception").getId()))
                 .andExpect(status().isForbidden());
     }

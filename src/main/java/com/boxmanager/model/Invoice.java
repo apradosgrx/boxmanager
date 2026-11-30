@@ -77,6 +77,16 @@ public class Invoice {
         return amount.subtract(getPaidTotal()).max(BigDecimal.ZERO);
     }
 
+    /** True when at least one of {@code invoices} is overdue on {@code today}. */
+    public static boolean anyOverdue(List<Invoice> invoices, LocalDate today) {
+        for (Invoice invoice : invoices) {
+            if (invoice.isOverdue(today)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     public boolean isOverdue(LocalDate today) {
         Objects.requireNonNull(today, "today is required");
         return outstanding().signum() > 0 && today.isAfter(dueDate);

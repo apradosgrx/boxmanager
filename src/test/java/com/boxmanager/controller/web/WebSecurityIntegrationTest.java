@@ -1,6 +1,6 @@
 package com.boxmanager.controller.web;
 
-import com.boxmanager.repository.AppUserRepository;
+import com.boxmanager.repository.PersonRepository;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
@@ -33,7 +33,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 class WebSecurityIntegrationTest {
 
     @Autowired private MockMvc mvc;
-    @Autowired private AppUserRepository users;
+    @Autowired private PersonRepository users;
 
     // ---------- web: login / logout ----------
 

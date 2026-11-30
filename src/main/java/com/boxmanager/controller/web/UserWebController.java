@@ -2,10 +2,10 @@ package com.boxmanager.controller.web;
 
 import com.boxmanager.config.ActingUser;
 import com.boxmanager.config.BoxManagerUserDetails;
-import com.boxmanager.dto.ChangeRoleRequest;
+import com.boxmanager.dto.UpdateUserRequest;
 import com.boxmanager.dto.UserResponse;
-import com.boxmanager.model.AppUser;
-import com.boxmanager.model.Role;
+import com.boxmanager.model.Person;
+import com.boxmanager.service.DataExportService;
 import com.boxmanager.service.UserService;
 import jakarta.validation.Valid;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -20,39 +20,56 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 
 /**
- * Users page (SYS_ADMIN): list the staff users and change their role. UserService checks the role,
- * refuses to change the admin's own role and writes the change to the audit log.
+ * Users page (SYS_ADMIN): everybody with their role. The admin can edit a person's name and contact
+ * details (Save) and delete a client (Delete). UserService checks the admin's permissions, refuses to
+ * delete staff or a client who still owes money, and writes every change to the audit log.
  */
 @Controller
 @RequestMapping("/users")
 public class UserWebController {
 
     private final UserService userService;
+    private final DataExportService export;
 
-    public UserWebController(UserService userService) {
+    public UserWebController(UserService userService, DataExportService export) {
         this.userService = userService;
+        this.export = export;
     }
 
     @GetMapping
     public String list(@ActingUser Long actorId, @AuthenticationPrincipal BoxManagerUserDetails me, Model model) {
         model.addAttribute("users", userService.list(actorId).stream().map(UserResponse::from).toList());
-        model.addAttribute("roles", Role.values());
         model.addAttribute("myId", me.getId());
         return "users/list";
     }
 
-    @PostMapping("/{id}/role")
-    public String changeRole(@ActingUser Long actorId, @PathVariable Long id,
-                             @Valid @ModelAttribute(WebForms.FORM) ChangeRoleRequest form, BindingResult result,
-                             RedirectAttributes redirect) {
+    @PostMapping("/{id}")
+    public String update(@ActingUser Long actorId, @PathVariable Long id,
+                         @Valid @ModelAttribute(WebForms.FORM) UpdateUserRequest form, BindingResult result,
+                         RedirectAttributes redirect) {
         if (result.hasErrors()) {
-            redirect.addFlashAttribute(WebExceptionHandler.ERROR_MESSAGE, "Choose the new role.");
+            redirect.addFlashAttribute(WebExceptionHandler.ERROR_MESSAGE,
+                    "Check the details: first and last name and a valid email are required.");
             return "redirect:/users";
         }
-        AppUser user = userService.changeRole(actorId, id, form.role());
-        // Actions are checked against the database right away; the menu is built at login.
-        redirect.addFlashAttribute("successMessage", user.getDisplayName() + " (" + user.getUsername()
-                + ") is now " + user.getRole() + ". Their menu changes the next time they log in.");
+        Person person = userService.updateDetails(actorId, id, form.firstName(), form.lastName(), form.email(),
+                form.phone());
+        redirect.addFlashAttribute("successMessage", "Saved the details of " + person.getFullName() + ".");
+        return "redirect:/users";
+    }
+
+    /** Writes the readable JSON copy of all the data now (admin only; checked by the service). */
+    @PostMapping("/export")
+    public String export(@ActingUser Long actorId, RedirectAttributes redirect) {
+        redirect.addFlashAttribute("successMessage", "Data exported to " + export.exportNow(actorId) + ".");
+        return "redirect:/users";
+    }
+
+    @PostMapping("/{id}/delete")
+    public String delete(@ActingUser Long actorId, @PathVariable Long id, RedirectAttributes redirect) {
+        userService.deleteClient(actorId, id);
+        redirect.addFlashAttribute("successMessage", "The client was deleted. Their booked spots were offered "
+                + "to the waitlist.");
         return "redirect:/users";
     }
 }

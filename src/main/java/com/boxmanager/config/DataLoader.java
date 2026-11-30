@@ -1,6 +1,6 @@
 package com.boxmanager.config;
 
-import com.boxmanager.model.AppUser;
+import com.boxmanager.model.Admin;
 import com.boxmanager.model.AuditEntry;
 import com.boxmanager.model.Booking;
 import com.boxmanager.model.Budget;
@@ -8,30 +8,32 @@ import com.boxmanager.model.ClassPack;
 import com.boxmanager.model.ClassSession;
 import com.boxmanager.model.Coach;
 import com.boxmanager.model.DropIn;
+import com.boxmanager.model.FinanceOfficer;
 import com.boxmanager.model.HyroxRecord;
 import com.boxmanager.model.Invoice;
 import com.boxmanager.model.Member;
 import com.boxmanager.model.Membership;
 import com.boxmanager.model.MembershipPlan;
 import com.boxmanager.model.MonthlyUnlimited;
-import com.boxmanager.model.Role;
+import com.boxmanager.model.Person;
+import com.boxmanager.model.Receptionist;
 import com.boxmanager.model.Specialty;
 import com.boxmanager.model.StrengthRecord;
-import com.boxmanager.repository.AppUserRepository;
 import com.boxmanager.repository.AuditEntryRepository;
 import com.boxmanager.repository.BookingRepository;
 import com.boxmanager.repository.BudgetRepository;
 import com.boxmanager.repository.ClassSessionRepository;
-import com.boxmanager.repository.CoachRepository;
 import com.boxmanager.repository.InvoiceRepository;
 import com.boxmanager.repository.MemberRepository;
 import com.boxmanager.repository.MembershipPlanRepository;
 import com.boxmanager.repository.PerformanceRecordRepository;
+import com.boxmanager.repository.PersonRepository;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.boot.ApplicationArguments;
 import org.springframework.boot.ApplicationRunner;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.core.annotation.Order;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
@@ -43,13 +45,15 @@ import java.time.LocalDateTime;
 import java.util.List;
 
 /**
- * Loads demo data at startup (in-memory H2, so it is fresh on every run). All dates are relative
- * to today. Turn it off with boxmanager.sample-data.enabled=false.
+ * Loads demo data at startup, only when the database is empty (the data is kept in a file, so it is
+ * loaded once, on the first run). All dates are relative to the day it is loaded. Turn it off with boxmanager.sample-data.enabled=false.
  *
  * <ul>
- *   <li>5 users, one per role (password = username + "123", stored as a BCrypt hash)</li>
- *   <li>2 coaches (HYROX, STRENGTH) and 3 plans (Unlimited, 10-Class Pack, Drop-In)</li>
- *   <li>4 members; Sofia (MEM-0003) has an overdue invoice</li>
+ *   <li>7 staff logins: reception, hyroxcoach (coach Ana), strengthcoach (coach Marco), hyroxcoach2 (Hugo),
+ *       strengthcoach2 (Nina), finance, admin. The schedule for the next weeks is added by the
+ *       ScheduleGeneratorService right after this loader.</li>
+ *   <li>4 clients with logins laura, diego, sofia, pablo; Sofia (MEM-0003) has an overdue invoice</li>
+ *   <li>password = username + "123", stored as a BCrypt hash; 3 plans (Unlimited, 10-Class Pack, Drop-In)</li>
  *   <li>today 18:00: strength class with 1 spot left; tomorrow 07:00: full HYROX class with a waitlist
  *       [Sofia (overdue, will be skipped), Pablo]</li>
  *   <li>past sessions: two completed with confirmed attendance, one completed but not confirmed,
@@ -57,14 +61,14 @@ import java.util.List;
  * </ul>
  */
 @Component
+@Order(1)
 @ConditionalOnProperty(name = "boxmanager.sample-data.enabled", havingValue = "true", matchIfMissing = true)
 public class DataLoader implements ApplicationRunner {
 
     private static final Logger log = LoggerFactory.getLogger(DataLoader.class);
     static final String SYSTEM_USER = "system (sample data)";
 
-    private final AppUserRepository users;
-    private final CoachRepository coaches;
+    private final PersonRepository people;
     private final MembershipPlanRepository plans;
     private final MemberRepository members;
     private final ClassSessionRepository sessions;
@@ -78,12 +82,11 @@ public class DataLoader implements ApplicationRunner {
 
     private int invoiceSequence;
 
-    public DataLoader(AppUserRepository users, CoachRepository coaches, MembershipPlanRepository plans,
+    public DataLoader(PersonRepository people, MembershipPlanRepository plans,
                       MemberRepository members, ClassSessionRepository sessions, BookingRepository bookings,
                       InvoiceRepository invoices, PerformanceRecordRepository records, BudgetRepository budgets,
                       AuditEntryRepository audit, PasswordEncoder passwordEncoder, Clock clock) {
-        this.users = users;
-        this.coaches = coaches;
+        this.people = people;
         this.plans = plans;
         this.members = members;
         this.sessions = sessions;
@@ -99,16 +102,25 @@ public class DataLoader implements ApplicationRunner {
     @Override
     @Transactional
     public void run(ApplicationArguments args) {
-        if (users.count() > 0) {
+        if (people.count() > 0) {
             log.info("Sample data already present; skipping the data loader");
             return;
         }
         LocalDate today = LocalDate.now(clock);
 
-        List<AppUser> staff = createUsers();
-
-        Coach ana = coaches.save(new Coach("Ana", "Ruiz", "ana.ruiz@boxmanager.test", "+34 600 100 001", Specialty.HYROX));
-        Coach marco = coaches.save(new Coach("Marco", "Lee", "marco.lee@boxmanager.test", "+34 600 100 002", Specialty.STRENGTH));
+        // Staff: one login per role. The two coaches are the ones who teach the classes.
+        login(new Receptionist("Rita", "Reyes", "rita.reyes@boxmanager.test", "+34 600 100 000"), "reception");
+        Coach ana = login(new Coach("Ana", "Ruiz", "ana.ruiz@boxmanager.test", "+34 600 100 001", Specialty.HYROX),
+                "hyroxcoach");
+        Coach marco = login(new Coach("Marco", "Lee", "marco.lee@boxmanager.test", "+34 600 100 002",
+                Specialty.STRENGTH), "strengthcoach");
+        // Two more coaches so the daily timetable (see ScheduleGeneratorService) can share the classes.
+        login(new Coach("Hugo", "Vidal", "hugo.vidal@boxmanager.test", "+34 600 100 003", Specialty.HYROX),
+                "hyroxcoach2");
+        login(new Coach("Nina", "Park", "nina.park@boxmanager.test", "+34 600 100 004", Specialty.STRENGTH),
+                "strengthcoach2");
+        login(new FinanceOfficer("Fiona", "Fischer", "fiona.fischer@boxmanager.test", null), "finance");
+        login(new Admin("Sam", "Admin", "sam.admin@boxmanager.test", null), "admin");
 
         MembershipPlan unlimited = plans.save(new MonthlyUnlimited("Unlimited", new BigDecimal("90.00")));
         MembershipPlan tenPack = plans.save(new ClassPack("10-Class Pack", new BigDecimal("70.00"), 10));
@@ -127,29 +139,23 @@ public class DataLoader implements ApplicationRunner {
 
         log.info("Sample data loaded: {} members, {} sessions, {} invoices", members.count(), sessions.count(),
                 invoices.count());
-        for (AppUser user : staff) {
-            log.info("  X-User-Id {} = {} ({}), password '{}123'", user.getId(), user.getUsername(),
-                    user.getRole(), user.getUsername());
+        for (Person person : people.findAll()) {
+            log.info("  X-User-Id {} = {} ({}), password '{}123'", person.getId(), person.getUsername(),
+                    person.getRole(), person.getUsername());
         }
     }
 
-    private List<AppUser> createUsers() {
-        return List.of(
-                user("reception", "Rita Reyes", Role.RECEPTIONIST),
-                user("hyroxcoach", "Ana Ruiz", Role.HYROX_COACH),
-                user("strengthcoach", "Marco Lee", Role.STRENGTH_COACH),
-                user("finance", "Fiona Fischer", Role.FINANCE),
-                user("admin", "Sam Admin", Role.SYS_ADMIN));
-    }
-
-    private AppUser user(String username, String displayName, Role role) {
-        return users.save(new AppUser(username, displayName, role, passwordEncoder.encode(username + "123")));
+    /** Gives the person the login {@code username} / {@code username + "123"} and saves them. */
+    private <T extends Person> T login(T person, String username) {
+        person.assignLogin(username, passwordEncoder.encode(username + "123"));
+        return people.save(person);
     }
 
     private Member member(int sequence, String first, String last, String email, String phone,
                           MembershipPlan plan, LocalDate start) {
         Member member = new Member(first, last, email, phone);
         member.assignMemberCode(sequence);
+        member.assignLogin(first.toLowerCase(), passwordEncoder.encode(first.toLowerCase() + "123"));
         member.setMembership(new Membership(plan, start, start.plusMonths(1).minusDays(1)));
         return members.save(member);
     }

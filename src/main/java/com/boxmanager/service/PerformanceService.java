@@ -2,10 +2,12 @@ package com.boxmanager.service;
 
 import com.boxmanager.exception.CoachNotFoundException;
 import com.boxmanager.exception.InvalidRequestException;
+import com.boxmanager.exception.UnauthorizedActionException;
 import com.boxmanager.model.Coach;
 import com.boxmanager.model.HyroxRecord;
 import com.boxmanager.model.Member;
 import com.boxmanager.model.PerformanceRecord;
+import com.boxmanager.model.Person;
 import com.boxmanager.model.Role;
 import com.boxmanager.model.Specialty;
 import com.boxmanager.model.StrengthRecord;
@@ -58,8 +60,17 @@ public class PerformanceService {
 
     @Transactional(readOnly = true)
     public List<PerformanceRecord> listForMember(Long actorId, Long memberId) {
-        access.require(actorId, Role.HYROX_COACH, Role.STRENGTH_COACH, Role.SYS_ADMIN);
-        return records.findByMemberOrderByRecordDateDesc(memberService.findMember(memberId));
+        Person actor = access.requireActor(actorId);
+        boolean performanceStaff = actor.getRole() == Role.HYROX_COACH || actor.getRole() == Role.STRENGTH_COACH
+                || actor.getRole() == Role.SYS_ADMIN;
+        if (!performanceStaff && actor.getRole() != Role.CLIENT) {
+            throw new UnauthorizedActionException("Role " + actor.getRole() + " is not allowed to see these results");
+        }
+        Member member = memberService.findMember(memberId);
+        if (!performanceStaff) {
+            access.requireCanView(actor, member); // a client sees only their own results
+        }
+        return records.findByMemberOrderByRecordDateDesc(member);
     }
 
     private Coach requireCoach(Long coachId, Specialty specialty) {

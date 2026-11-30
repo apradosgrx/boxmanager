@@ -7,7 +7,7 @@ import com.boxmanager.model.PerformanceRecord;
 import com.boxmanager.model.Role;
 import com.boxmanager.model.Specialty;
 import com.boxmanager.model.StrengthRecord;
-import com.boxmanager.repository.AppUserRepository;
+import com.boxmanager.repository.PersonRepository;
 import com.boxmanager.repository.CoachRepository;
 import com.boxmanager.repository.MemberRepository;
 import com.boxmanager.repository.PerformanceRecordRepository;
@@ -33,6 +33,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
+import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 
 @ExtendWith(MockitoExtension.class)
 class PerformanceServiceTest {
@@ -45,7 +46,7 @@ class PerformanceServiceTest {
     @Mock private PerformanceRecordRepository records;
     @Mock private CoachRepository coaches;
     @Mock private MemberRepository members;
-    @Mock private AppUserRepository users;
+    @Mock private PersonRepository users;
 
     private PerformanceService service;
     private final Member member = member("Luis", unlimited());
@@ -53,7 +54,7 @@ class PerformanceServiceTest {
     @BeforeEach
     void setUp() {
         AccessControl access = new AccessControl(users);
-        service = new PerformanceService(records, coaches, new MemberService(members, access), access);
+        service = new PerformanceService(records, coaches, new MemberService(members, users, new BCryptPasswordEncoder(4), org.mockito.Mockito.mock(NotificationSender.class), access), access);
     }
 
     @Test

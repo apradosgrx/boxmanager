@@ -1,7 +1,7 @@
 package com.boxmanager.config;
 
 import com.boxmanager.exception.OverdueBalanceException;
-import com.boxmanager.model.AppUser;
+import com.boxmanager.model.Person;
 import com.boxmanager.model.Booking;
 import com.boxmanager.model.BookingStatus;
 import com.boxmanager.model.ClassSession;
@@ -10,7 +10,7 @@ import com.boxmanager.model.Member;
 import com.boxmanager.model.MembershipPlan;
 import com.boxmanager.model.Role;
 import com.boxmanager.model.SessionStatus;
-import com.boxmanager.repository.AppUserRepository;
+import com.boxmanager.repository.PersonRepository;
 import com.boxmanager.repository.BookingRepository;
 import com.boxmanager.repository.ClassSessionRepository;
 import com.boxmanager.repository.CoachRepository;
@@ -42,7 +42,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 @TestMethodOrder(MethodOrderer.OrderAnnotation.class)
 class DataLoaderIntegrationTest {
 
-    @Autowired private AppUserRepository users;
+    @Autowired private PersonRepository users;
     @Autowired private CoachRepository coaches;
     @Autowired private MembershipPlanRepository plans;
     @Autowired private MemberRepository members;
@@ -73,7 +73,7 @@ class DataLoaderIntegrationTest {
                 "strengthcoach", Role.STRENGTH_COACH, "finance", Role.FINANCE, "admin", Role.SYS_ADMIN);
 
         expected.forEach((username, role) -> {
-            AppUser user = users.findByUsername(username).orElseThrow();
+            Person user = users.findByUsername(username).orElseThrow();
             assertThat(user.getRole()).isEqualTo(role);
             assertThat(user.getPasswordHash()).startsWith("$2").isNotEqualTo(username + "123");
             assertThat(passwordEncoder.matches(username + "123", user.getPasswordHash())).isTrue();

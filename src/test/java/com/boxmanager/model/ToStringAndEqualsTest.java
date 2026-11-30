@@ -86,10 +86,12 @@ class ToStringAndEqualsTest {
     }
 
     @Test
-    void appUserToString_neverShowsThePasswordHash() {
-        AppUser user = new AppUser("finance", "Fiona Fischer", Role.FINANCE, "$2a$10$secret-hash");
+    void staffToString_addsTheRoleAndNeverShowsThePasswordHash() {
+        FinanceOfficer fiona = new FinanceOfficer("Fiona", "Fischer", "fiona@boxmanager.test", null);
+        fiona.assignLogin("finance", "$2a$10$secret-hash");
 
-        assertThat(user.toString()).isEqualTo("finance (FINANCE)").doesNotContain("secret-hash");
+        assertThat(fiona.toString()).isEqualTo("Fiona Fischer <fiona@boxmanager.test> (finance)")
+                .doesNotContain("secret-hash");
     }
 
     // ---------- equals() / hashCode() ----------
@@ -129,12 +131,10 @@ class ToStringAndEqualsTest {
     }
 
     @Test
-    void appUserEquals_sameUsername_isEqualEvenIfRoleChanged() {
-        AppUser before = new AppUser("reception", "Rita Reyes", Role.RECEPTIONIST, "hash");
-        AppUser after = new AppUser("reception", "Rita Reyes", Role.RECEPTIONIST, "hash");
-        after.changeRole(Role.FINANCE);
+    void staffEquals_isIdentityBased_sinceStaffHaveNoBusinessCode() {
+        Receptionist rita = new Receptionist("Rita", "Reyes", "rita@boxmanager.test", null);
+        Receptionist sameDetails = new Receptionist("Rita", "Reyes", "rita@boxmanager.test", null);
 
-        assertThat(before).isEqualTo(after);
-        assertThat(before.hashCode()).isEqualTo(after.hashCode());
+        assertThat(rita).isEqualTo(rita).isNotEqualTo(sameDetails);
     }
 }

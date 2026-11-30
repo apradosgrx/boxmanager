@@ -1,8 +1,9 @@
 package com.boxmanager.controller;
 
-import com.boxmanager.model.AppUser;
+import com.boxmanager.TestPeople;
+import com.boxmanager.model.Person;
 import com.boxmanager.model.Role;
-import com.boxmanager.repository.AppUserRepository;
+import com.boxmanager.repository.PersonRepository;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
@@ -24,7 +25,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 class ApiSmokeIntegrationTest {
 
     @Autowired private MockMvc mvc;
-    @Autowired private AppUserRepository users;
+    @Autowired private PersonRepository users;
 
     @Test
     void openApi_documentsTheActingUserHeader() throws Exception {
@@ -36,7 +37,7 @@ class ApiSmokeIntegrationTest {
 
     @Test
     void registerMember_asReceptionist_returns201WithMemberCode() throws Exception {
-        AppUser receptionist = users.save(new AppUser("smoke-reception", "Smoke Reception", Role.RECEPTIONIST, "unused-hash"));
+        Person receptionist = users.save(TestPeople.of(Role.RECEPTIONIST, "smoke-reception"));
 
         mvc.perform(post("/api/members").header("X-User-Id", receptionist.getId())
                         .contentType(MediaType.APPLICATION_JSON)
@@ -48,7 +49,7 @@ class ApiSmokeIntegrationTest {
 
     @Test
     void registerMember_invalidEmail_returns400WithFieldError() throws Exception {
-        AppUser receptionist = users.save(new AppUser("smoke-reception-2", "Smoke Reception", Role.RECEPTIONIST, "unused-hash"));
+        Person receptionist = users.save(TestPeople.of(Role.RECEPTIONIST, "smoke-reception-2"));
 
         mvc.perform(post("/api/members").header("X-User-Id", receptionist.getId())
                         .contentType(MediaType.APPLICATION_JSON)
@@ -59,7 +60,7 @@ class ApiSmokeIntegrationTest {
 
     @Test
     void auditLog_asReceptionist_returns403() throws Exception {
-        AppUser receptionist = users.save(new AppUser("smoke-reception-3", "Smoke Reception", Role.RECEPTIONIST, "unused-hash"));
+        Person receptionist = users.save(TestPeople.of(Role.RECEPTIONIST, "smoke-reception-3"));
 
         mvc.perform(get("/api/audit").header("X-User-Id", receptionist.getId()))
                 .andExpect(status().isForbidden())

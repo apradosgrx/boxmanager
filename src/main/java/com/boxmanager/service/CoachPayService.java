@@ -4,11 +4,11 @@ import com.boxmanager.exception.CoachNotFoundException;
 import com.boxmanager.exception.InvalidRequestException;
 import com.boxmanager.exception.SessionNotEligibleException;
 import com.boxmanager.exception.SessionNotFoundException;
-import com.boxmanager.model.AppUser;
 import com.boxmanager.model.ClassSession;
 import com.boxmanager.model.Coach;
 import com.boxmanager.model.CoachPayRule;
 import com.boxmanager.model.PayRuleType;
+import com.boxmanager.model.Person;
 import com.boxmanager.model.Role;
 import com.boxmanager.model.SessionStatus;
 import com.boxmanager.repository.ClassSessionRepository;
@@ -45,7 +45,7 @@ public class CoachPayService {
 
     /** Pay for one session. Throws SessionNotEligibleException if it is not completed and confirmed. */
     public BigDecimal calculateForSession(Long actorId, PayRuleType ruleType, BigDecimal rate, Long sessionId) {
-        AppUser actor = access.require(actorId, Role.FINANCE);
+        Person actor = access.requireBilling(actorId);
         CoachPayRule rule = ruleType.toRule(rate);
         ClassSession session = sessions.findById(sessionId)
                 .orElseThrow(() -> new SessionNotFoundException("Session not found: " + sessionId));
@@ -60,7 +60,7 @@ public class CoachPayService {
     /** Pay for all of a coach's sessions in [from, to]. Ineligible sessions are listed with a reason. */
     public CoachPayReport calculateForCoach(Long actorId, PayRuleType ruleType, BigDecimal rate,
                                             Long coachId, LocalDate from, LocalDate to) {
-        AppUser actor = access.require(actorId, Role.FINANCE);
+        Person actor = access.requireBilling(actorId);
         if (from.isAfter(to)) {
             throw new InvalidRequestException("'from' must not be after 'to'");
         }
@@ -99,8 +99,8 @@ public class CoachPayService {
         return Optional.empty();
     }
 
-    private void auditRule(AppUser actor, PayRuleType ruleType, BigDecimal rate, String scope) {
-        audit.record(actor.getUsername(), "PAY_RULE_APPLIED", "CoachPayRule", null,
+    private void auditRule(Person actor, PayRuleType ruleType, BigDecimal rate, String scope) {
+        audit.record(actor.getAuditName(), "PAY_RULE_APPLIED", "CoachPayRule", null,
                 ruleType + " " + rate + " EUR for " + scope);
     }
 }

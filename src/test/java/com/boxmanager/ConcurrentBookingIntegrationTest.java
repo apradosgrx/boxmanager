@@ -1,6 +1,6 @@
 package com.boxmanager;
 
-import com.boxmanager.model.AppUser;
+import com.boxmanager.model.Person;
 import com.boxmanager.model.Booking;
 import com.boxmanager.model.BookingStatus;
 import com.boxmanager.model.ClassSession;
@@ -11,7 +11,7 @@ import com.boxmanager.model.MembershipPlan;
 import com.boxmanager.model.MonthlyUnlimited;
 import com.boxmanager.model.Role;
 import com.boxmanager.model.Specialty;
-import com.boxmanager.repository.AppUserRepository;
+import com.boxmanager.repository.PersonRepository;
 import com.boxmanager.repository.BookingRepository;
 import com.boxmanager.repository.ClassSessionRepository;
 import com.boxmanager.repository.CoachRepository;
@@ -46,7 +46,7 @@ class ConcurrentBookingIntegrationTest {
     private static final int ROUNDS = 10;
 
     @Autowired private BookingService bookingService;
-    @Autowired private AppUserRepository users;
+    @Autowired private PersonRepository users;
     @Autowired private CoachRepository coaches;
     @Autowired private MembershipPlanRepository plans;
     @Autowired private MemberRepository members;
@@ -56,7 +56,7 @@ class ConcurrentBookingIntegrationTest {
     @Test
     void twoConcurrentBookingsForLastSpot_onlyOneIsBooked() throws Exception {
         // Arrange (shared)
-        AppUser receptionist = users.save(new AppUser("race-reception", "Race Reception", Role.RECEPTIONIST, "unused-hash"));
+        Person receptionist = users.save(TestPeople.of(Role.RECEPTIONIST, "race-reception"));
         Coach coach = coaches.save(new Coach("Race", "Coach", "race.coach@boxmanager.test", null, Specialty.HYROX));
         MembershipPlan plan = plans.save(new MonthlyUnlimited("Race Unlimited", new BigDecimal("90.00")));
         ExecutorService pool = Executors.newFixedThreadPool(2);
@@ -89,7 +89,7 @@ class ConcurrentBookingIntegrationTest {
         }
     }
 
-    private Callable<Booking> bookAtSignal(CountDownLatch ready, CountDownLatch go, AppUser actor,
+    private Callable<Booking> bookAtSignal(CountDownLatch ready, CountDownLatch go, Person actor,
                                            Member member, ClassSession session) {
         return () -> {
             ready.countDown();

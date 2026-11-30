@@ -6,7 +6,7 @@ import com.boxmanager.model.Coach;
 import com.boxmanager.model.Member;
 import com.boxmanager.model.MembershipPlan;
 import com.boxmanager.model.Specialty;
-import com.boxmanager.repository.AppUserRepository;
+import com.boxmanager.repository.PersonRepository;
 import com.boxmanager.repository.ClassSessionRepository;
 import com.boxmanager.repository.CoachRepository;
 import com.boxmanager.repository.MemberRepository;
@@ -45,7 +45,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 class MemberAndSchedulePagesIntegrationTest {
 
     @Autowired private MockMvc mvc;
-    @Autowired private AppUserRepository users;
+    @Autowired private PersonRepository users;
     @Autowired private MemberRepository members;
     @Autowired private MembershipPlanRepository plans;
     @Autowired private CoachRepository coaches;

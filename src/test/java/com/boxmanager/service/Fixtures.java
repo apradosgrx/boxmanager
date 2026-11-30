@@ -1,6 +1,5 @@
 package com.boxmanager.service;
 
-import com.boxmanager.model.AppUser;
 import com.boxmanager.model.ClassPack;
 import com.boxmanager.model.ClassSession;
 import com.boxmanager.model.Coach;
@@ -8,9 +7,11 @@ import com.boxmanager.model.Member;
 import com.boxmanager.model.Membership;
 import com.boxmanager.model.MembershipPlan;
 import com.boxmanager.model.MonthlyUnlimited;
+import com.boxmanager.model.Person;
 import com.boxmanager.model.Role;
 import com.boxmanager.model.Specialty;
-import com.boxmanager.repository.AppUserRepository;
+import com.boxmanager.TestPeople;
+import com.boxmanager.repository.PersonRepository;
 
 import java.math.BigDecimal;
 import java.time.Clock;
@@ -37,13 +38,13 @@ final class Fixtures {
     }
 
     /** Makes the mocked user repository return a user with the given role for {@link #ACTOR_ID}. */
-    static Long actingAs(AppUserRepository users, Role role) {
+    static Long actingAs(PersonRepository users, Role role) {
         when(users.findById(ACTOR_ID)).thenReturn(Optional.of(user(role)));
         return ACTOR_ID;
     }
 
-    static AppUser user(Role role) {
-        return new AppUser(role.name().toLowerCase(), role.name(), role, "unused-hash");
+    static Person user(Role role) {
+        return TestPeople.of(role, role.name().toLowerCase());
     }
 
     static MembershipPlan unlimited() {

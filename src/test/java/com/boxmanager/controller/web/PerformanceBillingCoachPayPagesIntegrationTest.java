@@ -5,7 +5,7 @@ import com.boxmanager.model.Invoice;
 import com.boxmanager.model.Member;
 import com.boxmanager.model.PerformanceRecord;
 import com.boxmanager.model.Specialty;
-import com.boxmanager.repository.AppUserRepository;
+import com.boxmanager.repository.PersonRepository;
 import com.boxmanager.repository.AuditEntryRepository;
 import com.boxmanager.repository.CoachRepository;
 import com.boxmanager.repository.InvoiceRepository;
@@ -49,7 +49,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 class PerformanceBillingCoachPayPagesIntegrationTest {
 
     @Autowired private MockMvc mvc;
-    @Autowired private AppUserRepository users;
+    @Autowired private PersonRepository users;
     @Autowired private MemberRepository members;
     @Autowired private CoachRepository coaches;
     @Autowired private InvoiceRepository invoices;

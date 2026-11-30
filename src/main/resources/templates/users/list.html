@@ -8,10 +8,16 @@
 <div th:fragment="content">
     <h1 class="h3 mb-3">Users</h1>
     <p class="text-muted">
-        The role decides which pages a user sees and what the services let them do. A role change applies to
-        their actions right away; their menu changes the next time they log in. You cannot change your own role,
-        so there is always an administrator. Every change is written to the audit log.
+        Everybody who uses BoxManager. The role comes from the kind of person (client, receptionist, coach,
+        finance, admin). You can correct anyone's name and contact details with <strong>Save</strong>, and delete
+        a client with <strong>Delete</strong> (staff accounts cannot be deleted, and a client who still owes money
+        cannot be deleted). Every change is written to the audit log.
     </p>
+
+    <form th:action="@{/users/export}" method="post" class="mb-3">
+        <button type="submit" class="btn btn-outline-secondary btn-sm">Export data (JSON)</button>
+        <span class="small text-muted ms-2">Writes a readable copy of everything to <code>data/boxmanager-export.json</code>.</span>
+    </form>
 
     <div class="card">
         <div class="table-responsive">
@@ -19,31 +25,46 @@
                 <thead>
                 <tr>
                     <th scope="col">Username</th>
-                    <th scope="col">Name</th>
-                    <th scope="col">Current role</th>
-                    <th scope="col">Change role</th>
+                    <th scope="col">Role</th>
+                    <th scope="col">First name</th>
+                    <th scope="col">Last name</th>
+                    <th scope="col">Email</th>
+                    <th scope="col">Phone</th>
+                    <th scope="col"><span class="visually-hidden">Actions</span></th>
                 </tr>
                 </thead>
                 <tbody>
                 <tr th:each="u : ${users}">
-                    <td><code th:text="${u.username}">username</code></td>
                     <td>
-                        <span th:text="${u.displayName}">Name</span>
+                        <code th:if="${u.username != null}" th:text="${u.username}">username</code>
+                        <span th:if="${u.username == null}" class="text-muted small">no login</span>
                         <span th:if="${u.id == myId}" class="badge text-bg-light">you</span>
+                        <div th:if="${u.memberCode != null}" class="small text-muted" th:text="${u.memberCode}">MEM-0001</div>
                     </td>
-                    <td><span class="badge bm-role-badge ms-0" th:text="${u.role}">ROLE</span></td>
-                    <td>
-                        <span th:if="${u.id == myId}" class="text-muted small">You cannot change your own role.</span>
-                        <form th:unless="${u.id == myId}" th:action="@{/users/{id}/role(id=${u.id})}" method="post"
-                              class="d-flex gap-2 m-0"
-                              th:data-confirm="|Change the role of ${u.displayName}?|">
-                            <label class="visually-hidden" th:for="|role-${u.id}|">New role</label>
-                            <select th:id="|role-${u.id}|" name="role" class="form-select form-select-sm w-auto">
-                                <option th:each="r : ${roles}" th:value="${r}" th:text="${r}"
-                                        th:selected="${r == u.role}">ROLE</option>
-                            </select>
-                            <button type="submit" class="btn btn-sm btn-outline-dark">Save</button>
-                        </form>
+                    <td><span class="badge bm-role-badge ms-0" th:text="${u.role.label}">ROLE</span></td>
+                    <td colspan="5">
+                        <div class="d-flex flex-wrap gap-2 align-items-center">
+                            <form th:action="@{/users/{id}(id=${u.id})}" method="post" class="d-flex flex-wrap gap-2 m-0 flex-grow-1">
+                                <label class="visually-hidden" th:for="|first-${u.id}|">First name</label>
+                                <input th:id="|first-${u.id}|" name="firstName" th:value="${u.firstName}"
+                                       class="form-control form-control-sm w-auto" required maxlength="60">
+                                <label class="visually-hidden" th:for="|last-${u.id}|">Last name</label>
+                                <input th:id="|last-${u.id}|" name="lastName" th:value="${u.lastName}"
+                                       class="form-control form-control-sm w-auto" required maxlength="60">
+                                <label class="visually-hidden" th:for="|email-${u.id}|">Email</label>
+                                <input th:id="|email-${u.id}|" type="email" name="email" th:value="${u.email}"
+                                       class="form-control form-control-sm w-auto" required>
+                                <label class="visually-hidden" th:for="|phone-${u.id}|">Phone</label>
+                                <input th:id="|phone-${u.id}|" type="tel" name="phone" th:value="${u.phone}"
+                                       class="form-control form-control-sm w-auto" placeholder="Phone">
+                                <button type="submit" class="btn btn-sm btn-outline-dark">Save</button>
+                            </form>
+                            <form th:if="${u.role.name() == 'CLIENT'}" th:action="@{/users/{id}/delete(id=${u.id})}"
+                                  method="post" class="m-0"
+                                  th:data-confirm="|Delete the client ${u.displayName}? Their bookings, results and paid invoices are removed too. This cannot be undone.|">
+                                <button type="submit" class="btn btn-sm btn-outline-danger">Delete</button>
+                            </form>
+                        </div>
                     </td>
                 </tr>
                 </tbody>

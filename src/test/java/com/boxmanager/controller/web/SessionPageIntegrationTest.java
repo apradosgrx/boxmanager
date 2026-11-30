@@ -9,7 +9,7 @@ import com.boxmanager.model.Member;
 import com.boxmanager.model.MembershipPlan;
 import com.boxmanager.model.SessionStatus;
 import com.boxmanager.model.Specialty;
-import com.boxmanager.repository.AppUserRepository;
+import com.boxmanager.repository.PersonRepository;
 import com.boxmanager.repository.BookingRepository;
 import com.boxmanager.repository.ClassSessionRepository;
 import com.boxmanager.repository.CoachRepository;
@@ -50,7 +50,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 class SessionPageIntegrationTest {
 
     @Autowired private MockMvc mvc;
-    @Autowired private AppUserRepository users;
+    @Autowired private PersonRepository users;
     @Autowired private MemberRepository members;
     @Autowired private MembershipPlanRepository plans;
     @Autowired private CoachRepository coaches;
@@ -82,7 +82,7 @@ class SessionPageIntegrationTest {
         return member;
     }
 
-    /** A session far enough ahead that cancelling is never "late"; one day per test avoids clashes. */
+    /** A session far enough ahead that cancelling is never "late", and inside a one-month plan; one day per test avoids clashes. */
     private ClassSession newSession(Specialty type, int daysAhead, int capacity) {
         return scheduleService.createSession(receptionId(), type, coachId(type), "Room T" + daysAhead,
                 LocalDate.now().plusDays(daysAhead).atTime(10, 0), 60, capacity);
@@ -153,7 +153,7 @@ class SessionPageIntegrationTest {
     @Test
     @WithUserDetails("reception")
     void bookLastSpot_thenNextMemberIsWaitlisted() throws Exception {
-        ClassSession session = newSession(Specialty.STRENGTH, 30, 1);
+        ClassSession session = newSession(Specialty.STRENGTH, 14, 1);
         Member first = memberWithPlan("Lastspot");
         Member second = memberWithPlan("Waiter");
 
@@ -176,7 +176,7 @@ class SessionPageIntegrationTest {
     @Test
     @WithUserDetails("reception")
     void bookMemberWithOverdueInvoice_returnsWithRedAlertAndKeepsSelection() throws Exception {
-        ClassSession session = newSession(Specialty.HYROX, 31, 5);
+        ClassSession session = newSession(Specialty.HYROX, 15, 5);
         Member sofia = sampleMember("MEM-0003");
 
         mvc.perform(post("/sessions/{id}/book", session.getId()).with(csrf())
@@ -193,7 +193,7 @@ class SessionPageIntegrationTest {
     @Test
     @WithUserDetails("reception")
     void book_withoutChoosingMember_showsError() throws Exception {
-        ClassSession session = newSession(Specialty.HYROX, 32, 5);
+        ClassSession session = newSession(Specialty.HYROX, 16, 5);
 
         mvc.perform(post("/sessions/{id}/book", session.getId()).with(csrf())
                         .param("memberId", "").param("sessionId", session.getId().toString()))
@@ -221,7 +221,7 @@ class SessionPageIntegrationTest {
     @Test
     @WithUserDetails("reception")
     void cancelBooking_whenOnlyIneligibleMembersWait_saysNobodyCouldTakeTheSpot() throws Exception {
-        ClassSession session = newSession(Specialty.HYROX, 33, 1);
+        ClassSession session = newSession(Specialty.HYROX, 17, 1);
         Member booked = memberWithPlan("Leaver");
         Booking booking = book(booked, session);
         Member blocked = memberWithPlan("Blocked");
@@ -248,7 +248,7 @@ class SessionPageIntegrationTest {
     @Test
     @WithUserDetails("strengthcoach")
     void coach_marksAttendedAndNoShow_thenConfirmsAttendance() throws Exception {
-        ClassSession session = newSession(Specialty.STRENGTH, 34, 5);
+        ClassSession session = newSession(Specialty.STRENGTH, 18, 5);
         Booking came = book(memberWithPlan("Came"), session);
         Booking missed = book(memberWithPlan("Missed"), session);
         Booking forgot = book(memberWithPlan("Forgot"), session);
@@ -280,7 +280,7 @@ class SessionPageIntegrationTest {
     @Test
     @WithUserDetails("hyroxcoach")
     void markAttended_byCoachOfOtherSpecialty_isRejectedWith403Page() throws Exception {
-        ClassSession strength = newSession(Specialty.STRENGTH, 35, 5);
+        ClassSession strength = newSession(Specialty.STRENGTH, 19, 5);
         Booking booking = book(memberWithPlan("Wrongcoach"), strength);
 
         mvc.perform(post("/sessions/{s}/bookings/{b}/attend", strength.getId(), booking.getId()).with(csrf()))
@@ -291,7 +291,7 @@ class SessionPageIntegrationTest {
     @Test
     @WithUserDetails("strengthcoach")
     void confirmAttendanceTwice_returnsWithRedAlert() throws Exception {
-        ClassSession session = newSession(Specialty.STRENGTH, 36, 5);
+        ClassSession session = newSession(Specialty.STRENGTH, 20, 5);
         mvc.perform(post("/sessions/{id}/confirm-attendance", session.getId()).with(csrf()));
 
         mvc.perform(post("/sessions/{id}/confirm-attendance", session.getId()).with(csrf())

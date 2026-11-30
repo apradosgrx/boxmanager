@@ -3,23 +3,32 @@ package com.boxmanager.service;
 import com.boxmanager.exception.InvalidRequestException;
 import com.boxmanager.exception.UnauthorizedActionException;
 import com.boxmanager.exception.UserNotFoundException;
-import com.boxmanager.model.AppUser;
+import com.boxmanager.model.Invoice;
+import com.boxmanager.model.Member;
+import com.boxmanager.model.Person;
 import com.boxmanager.model.Role;
-import com.boxmanager.repository.AppUserRepository;
+import com.boxmanager.repository.BookingRepository;
+import com.boxmanager.repository.InvoiceRepository;
+import com.boxmanager.repository.NotificationLogRepository;
+import com.boxmanager.repository.PerformanceRecordRepository;
+import com.boxmanager.repository.PersonRepository;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
+import java.math.BigDecimal;
+import java.util.List;
 import java.util.Optional;
 
-import static com.boxmanager.service.Fixtures.ACTOR_ID;
+import static com.boxmanager.service.Fixtures.TODAY;
 import static com.boxmanager.service.Fixtures.actingAs;
+import static com.boxmanager.service.Fixtures.member;
+import static com.boxmanager.service.Fixtures.unlimited;
 import static com.boxmanager.service.Fixtures.user;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -30,60 +39,52 @@ class UserServiceTest {
 
     private static final Long OTHER_USER_ID = 7L;
 
-    @Mock private AppUserRepository users;
+    @Mock private PersonRepository users;
+    @Mock private BookingRepository bookings;
+    @Mock private InvoiceRepository invoices;
+    @Mock private PerformanceRecordRepository records;
+    @Mock private NotificationLogRepository notifications;
+    @Mock private BookingService bookingService;
     @Mock private AuditService audit;
 
     private UserService service() {
-        return new UserService(users, audit, new AccessControl(users));
+        return new UserService(users, bookings, invoices, records, notifications, bookingService, audit,
+                new AccessControl(users));
     }
 
     @Test
-    void changeRole_byAdmin_changesRoleAndWritesAudit() {
+    void updateDetails_byAdmin_changesDetailsAndWritesAudit() {
         // Arrange
         Long admin = actingAs(users, Role.SYS_ADMIN);
-        AppUser reception = user(Role.RECEPTIONIST);
+        Person reception = user(Role.RECEPTIONIST);
         doReturn(Optional.of(reception)).when(users).findById(OTHER_USER_ID);
-        when(users.save(any(AppUser.class))).thenAnswer(invocation -> invocation.getArgument(0));
+        when(users.save(any(Person.class))).thenAnswer(invocation -> invocation.getArgument(0));
 
         // Act
-        AppUser changed = service().changeRole(admin, OTHER_USER_ID, Role.FINANCE);
+        Person changed = service().updateDetails(admin, OTHER_USER_ID, " Rita ", "Reyes", "rita@boxmanager.test", "");
 
-        // Assert
-        assertThat(changed.getRole()).isEqualTo(Role.FINANCE);
-        verify(audit).record("sys_admin", "USER_ROLE_CHANGED", "User receptionist", "RECEPTIONIST", "FINANCE");
+        // Assert: trimmed, blank phone becomes null, the audit shows before and after
+        assertThat(changed.getFullName()).isEqualTo("Rita Reyes");
+        assertThat(changed.getPhone()).isNull();
+        verify(audit).record("sys_admin", "USER_UPDATED", "User receptionist",
+                "Receptionist Test, receptionist@boxmanager.test", "Rita Reyes, rita@boxmanager.test");
     }
 
     @Test
-    void changeRole_byFinance_throwsUnauthorized() {
+    void updateDetails_byFinance_throwsUnauthorized() {
         Long finance = actingAs(users, Role.FINANCE);
 
         assertThrows(UnauthorizedActionException.class,
-                () -> service().changeRole(finance, OTHER_USER_ID, Role.SYS_ADMIN));
+                () -> service().updateDetails(finance, OTHER_USER_ID, "A", "B", "a@b.test", null));
         verify(users, never()).save(any());
     }
 
     @Test
-    void changeRole_ownRole_throwsInvalidRequest() {
+    void updateDetails_unknownUser_throwsUserNotFound() {
         Long admin = actingAs(users, Role.SYS_ADMIN);
 
-        assertThrows(InvalidRequestException.class, () -> service().changeRole(admin, ACTOR_ID, Role.FINANCE));
-        verify(audit, never()).record(anyString(), anyString(), anyString(), any(), any());
-    }
-
-    @Test
-    void changeRole_sameRole_throwsInvalidRequest() {
-        Long admin = actingAs(users, Role.SYS_ADMIN);
-        doReturn(Optional.of(user(Role.FINANCE))).when(users).findById(OTHER_USER_ID);
-
-        assertThrows(InvalidRequestException.class,
-                () -> service().changeRole(admin, OTHER_USER_ID, Role.FINANCE));
-    }
-
-    @Test
-    void changeRole_unknownUser_throwsUserNotFound() {
-        Long admin = actingAs(users, Role.SYS_ADMIN);
-
-        assertThrows(UserNotFoundException.class, () -> service().changeRole(admin, 404L, Role.FINANCE));
+        assertThrows(UserNotFoundException.class,
+                () -> service().updateDetails(admin, 404L, "A", "B", "a@b.test", null));
     }
 
     @Test
@@ -91,5 +92,45 @@ class UserServiceTest {
         Long reception = actingAs(users, Role.RECEPTIONIST);
 
         assertThrows(UnauthorizedActionException.class, () -> service().list(reception));
+    }
+
+    @Test
+    void deleteClient_aStaffMember_throwsUnauthorized() {
+        Long admin = actingAs(users, Role.SYS_ADMIN);
+        doReturn(Optional.of(user(Role.FINANCE))).when(users).findById(OTHER_USER_ID);
+
+        assertThrows(UnauthorizedActionException.class, () -> service().deleteClient(admin, OTHER_USER_ID));
+        verify(users, never()).delete(any());
+    }
+
+    @Test
+    void deleteClient_withOutstandingBalance_throwsInvalidRequest() {
+        // Arrange: Luis has an unpaid 90 EUR invoice
+        Long admin = actingAs(users, Role.SYS_ADMIN);
+        Member luis = member("Luis", unlimited());
+        doReturn(Optional.of(luis)).when(users).findById(OTHER_USER_ID);
+        Invoice unpaid = new Invoice("INV-00001", luis, new BigDecimal("90.00"), TODAY, TODAY.plusDays(14));
+        when(invoices.findByMemberOrderByIssueDateDesc(luis)).thenReturn(List.of(unpaid));
+
+        // Act + Assert
+        assertThrows(InvalidRequestException.class, () -> service().deleteClient(admin, OTHER_USER_ID));
+        verify(users, never()).delete(any());
+    }
+
+    @Test
+    void deleteClient_withNothingOwed_freesTheirSpotsDeletesThemAndWritesAudit() {
+        // Arrange
+        Long admin = actingAs(users, Role.SYS_ADMIN);
+        Member luis = member("Luis", unlimited());
+        doReturn(Optional.of(luis)).when(users).findById(OTHER_USER_ID);
+        when(invoices.findByMemberOrderByIssueDateDesc(luis)).thenReturn(List.of());
+
+        // Act
+        service().deleteClient(admin, OTHER_USER_ID);
+
+        // Assert
+        verify(bookingService).releaseAllFor(luis);
+        verify(users).delete(luis);
+        verify(audit).record(any(), org.mockito.ArgumentMatchers.eq("CLIENT_DELETED"), any(), any(), org.mockito.ArgumentMatchers.isNull());
     }
 }

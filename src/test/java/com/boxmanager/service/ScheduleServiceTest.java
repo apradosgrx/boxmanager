@@ -10,7 +10,7 @@ import com.boxmanager.model.Member;
 import com.boxmanager.model.Role;
 import com.boxmanager.model.SessionStatus;
 import com.boxmanager.model.Specialty;
-import com.boxmanager.repository.AppUserRepository;
+import com.boxmanager.repository.PersonRepository;
 import com.boxmanager.repository.BookingRepository;
 import com.boxmanager.repository.ClassSessionRepository;
 import com.boxmanager.repository.CoachRepository;
@@ -48,7 +48,7 @@ class ScheduleServiceTest {
     @Mock private CoachRepository coaches;
     @Mock private BookingRepository bookings;
     @Mock private NotificationSender notifier;
-    @Mock private AppUserRepository users;
+    @Mock private PersonRepository users;
 
     private ScheduleService service;
 

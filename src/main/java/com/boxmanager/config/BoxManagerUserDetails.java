@@ -1,6 +1,6 @@
 package com.boxmanager.config;
 
-import com.boxmanager.model.AppUser;
+import com.boxmanager.model.Person;
 import com.boxmanager.model.Role;
 import org.springframework.security.core.CredentialsContainer;
 import org.springframework.security.core.GrantedAuthority;
@@ -12,7 +12,7 @@ import java.util.Collection;
 import java.util.List;
 
 /**
- * The logged-in user as Spring Security sees it. It keeps the AppUser id so the web layer can pass
+ * The logged-in user as Spring Security sees it. It keeps the Person id so the web layer can pass
  * it to the services (instead of the X-User-Id header) and the role as authority ROLE_&lt;role&gt;.
  */
 public class BoxManagerUserDetails implements UserDetails, CredentialsContainer {
@@ -34,9 +34,9 @@ public class BoxManagerUserDetails implements UserDetails, CredentialsContainer 
         this.passwordHash = passwordHash;
     }
 
-    public static BoxManagerUserDetails from(AppUser user) {
-        return new BoxManagerUserDetails(user.getId(), user.getUsername(), user.getDisplayName(), user.getRole(),
-                user.getPasswordHash());
+    public static BoxManagerUserDetails from(Person person) {
+        return new BoxManagerUserDetails(person.getId(), person.getUsername(), person.getFullName(), person.getRole(),
+                person.getPasswordHash());
     }
 
     public Long getId() {

@@ -2,24 +2,33 @@ package com.boxmanager.model;
 
 import jakarta.persistence.CascadeType;
 import jakarta.persistence.Column;
+import jakarta.persistence.DiscriminatorValue;
 import jakarta.persistence.Entity;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.OneToOne;
-import jakarta.persistence.Table;
 
 import java.math.BigDecimal;
 import java.util.Objects;
 
+/**
+ * A client of the gym (a "member"). Clients register themselves on the website or at the front desk,
+ * buy a plan and book classes. Role: {@link Role#CLIENT}.
+ */
 @Entity
-@Table(name = "members")
+@DiscriminatorValue("CLIENT")
 public class Member extends Person {
 
-    /** Business code such as MEM-0001. Assigned once, never changed. */
-    @Column(nullable = false, unique = true, updatable = false)
+    /** Business code such as MEM-0001. Assigned once, never changed. (Nullable only because of the shared table.) */
+    @Column(unique = true, updatable = false)
     private String memberCode;
 
-    @Column(nullable = false)
+    /** Never null for a client (starts at zero). Nullable in the table only because staff rows share it. */
+    @Column
     private BigDecimal balance = BigDecimal.ZERO;
+
+    /** Null (the default for old rows) means "yes". Nullable only because staff rows share the table. */
+    @Column
+    private Boolean remindersEnabled;
 
     @OneToOne(cascade = CascadeType.ALL, orphanRemoval = true)
     @JoinColumn(name = "membership_id")
@@ -31,6 +40,47 @@ public class Member extends Person {
 
     public Member(String firstName, String lastName, String email, String phone) {
         super(firstName, lastName, email, phone);
+    }
+
+    @Override
+    public Role getRole() {
+        return Role.CLIENT;
+    }
+
+    @Override
+    public String getRoleDescription() {
+        return "Client: buys a plan, books classes and joins waitlists.";
+    }
+
+    /** A client may only book or cancel for themself. */
+    @Override
+    public boolean canBookFor(Member member) {
+        return equals(member);
+    }
+
+    /** A client never sees the list of the other clients. */
+    @Override
+    public boolean canSeeAllClients() {
+        return false;
+    }
+
+    /** A client sees only their own data. */
+    @Override
+    public boolean canViewMember(Member member) {
+        return equals(member);
+    }
+
+    /** True when this booking is one of the client's own. */
+    public boolean owns(Booking booking) {
+        return booking != null && equals(booking.getMember());
+    }
+
+    /**
+     * True when the membership lets the client book another class: they have a plan, it is not frozen
+     * and credits are left. (Unpaid overdue invoices are checked by the services.)
+     */
+    public boolean canBookClasses() {
+        return membership != null && !membership.isFrozen() && membership.hasQuotaLeft();
     }
 
     /** Formats a sequence number as a member code, e.g. 1 becomes MEM-0001. */
@@ -51,6 +101,15 @@ public class Member extends Person {
 
     public String getMemberCode() {
         return memberCode;
+    }
+
+    /** Does the client want an e-mail reminder before each class? Yes unless they switched it off. */
+    public boolean isRemindersEnabled() {
+        return remindersEnabled == null || remindersEnabled;
+    }
+
+    public void setRemindersEnabled(boolean remindersEnabled) {
+        this.remindersEnabled = remindersEnabled;
     }
 
     public BigDecimal getBalance() {
