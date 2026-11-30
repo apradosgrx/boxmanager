@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org"
+      th:replace="~{fragments/layout :: layout(~{::title}, ~{::content})}">
+<head>
+    <title>My bookings &middot; BoxManager</title>
+</head>
+<body>
+<div th:fragment="content">
+    <div class="d-flex flex-wrap justify-content-between align-items-center mb-3">
+        <h1 class="h3 mb-0">My bookings</h1>
+        <a th:href="@{/my/bookings/calendar.ics}" class="btn btn-sm btn-outline-dark">Add all to my calendar (.ics)</a>
+    </div>
+
+    <div class="card mb-4">
+        <div class="card-header bm-card-header">Upcoming</div>
+        <div th:if="${#lists.isEmpty(upcoming)}" class="card-body text-muted">
+            Nothing booked. <a th:href="@{/my/schedule}">Book a class</a>.
+        </div>
+        <div th:unless="${#lists.isEmpty(upcoming)}" class="table-responsive">
+            <table class="table align-middle mb-0">
+                <thead><tr><th scope="col">When</th><th scope="col">Class</th><th scope="col">Status</th><th scope="col"><span class="visually-hidden">Actions</span></th></tr></thead>
+                <tbody>
+                <tr th:each="b : ${upcoming}">
+                    <td class="text-nowrap" th:text="${#temporals.format(b.sessionStart, 'EEEE d MMM, HH:mm')}">Mon 1 Jun, 18:00</td>
+                    <td><span th:replace="~{fragments/components :: badge('type', ${b.sessionType})}">HYROX</span></td>
+                    <td>
+                        <span th:if="${b.status.name() == 'BOOKED'}" class="badge text-bg-success">Booked</span>
+                        <span th:if="${b.status.name() == 'WAITLISTED'}" class="badge text-bg-warning" th:text="|Waitlist #${b.waitlistPosition}|">Waitlist</span>
+                    </td>
+                    <td class="text-end text-nowrap">
+                        <a th:href="@{/my/bookings/{id}/calendar.ics(id=${b.id})}" class="btn btn-sm btn-outline-secondary">Calendar</a>
+                        <form th:action="@{/my/bookings/{id}/cancel(id=${b.id})}" method="post" class="m-0 d-inline"
+                              th:data-confirm="${b.status.name() == 'WAITLISTED'} ? 'Leave the waitlist?' : |Cancel this booking? If the class starts in less than 12 hours you keep the credit used and pay a ${lateCancelFee} fee; otherwise your credit is refunded.|">
+                            <button type="submit" class="btn btn-sm btn-outline-danger"
+                                    th:text="${b.status.name() == 'WAITLISTED'} ? 'Leave waitlist' : 'Cancel'">Cancel</button>
+                        </form>
+                    </td>
+                </tr>
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+    <div class="card">
+        <div class="card-header bm-card-header">History</div>
+        <div th:if="${#lists.isEmpty(past)}" class="card-body text-muted">No past bookings yet.</div>
+        <div th:unless="${#lists.isEmpty(past)}" class="table-responsive">
+            <table class="table align-middle mb-0">
+                <thead><tr><th scope="col">When</th><th scope="col">Class</th><th scope="col">Result</th></tr></thead>
+                <tbody>
+                <tr th:each="b : ${past}">
+                    <td class="text-nowrap" th:text="${#temporals.format(b.sessionStart, 'EEE d MMM yyyy, HH:mm')}">Mon 1 Jun 2026, 18:00</td>
+                    <td><span th:replace="~{fragments/components :: badge('type', ${b.sessionType})}">HYROX</span></td>
+                    <td th:text="${b.message}">Attendance recorded</td>
+                </tr>
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+</body>
+</html>

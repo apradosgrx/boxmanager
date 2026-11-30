@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org"
+      th:replace="~{fragments/layout :: layout(~{::title}, ~{::content})}">
+<head>
+    <title>My plan &middot; BoxManager</title>
+</head>
+<body>
+<div th:fragment="content">
+    <h1 class="h3 mb-3">My plan</h1>
+
+    <div th:if="${blockReason}" class="alert alert-warning" role="alert" th:text="${blockReason}">Reason</div>
+
+    <div class="card mb-4">
+        <div class="card-header bm-card-header">Current plan</div>
+        <div th:if="${membership == null}" class="card-body text-muted">You do not have a plan yet. Pick one below.</div>
+        <div th:unless="${membership == null}" class="card-body">
+            <dl class="row mb-0">
+                <dt class="col-sm-3">Plan</dt>
+                <dd class="col-sm-9"><strong th:text="${membership.plan.name}">Unlimited</strong>
+                    <span class="text-muted" th:text="|(€${membership.plan.monthlyPrice} / month)|">(€90.00 / month)</span>
+                    <span th:if="${membership.frozen}" class="badge text-bg-info ms-1">Frozen</span>
+                    <span th:if="${expired}" class="badge text-bg-danger ms-1">Ended</span></dd>
+                <dt class="col-sm-3">Valid</dt>
+                <dd class="col-sm-9" th:text="|${#temporals.format(membership.startDate, 'd MMM yyyy')} – ${#temporals.format(membership.endDate, 'd MMM yyyy')}|">dates</dd>
+                <dt class="col-sm-3">Classes</dt>
+                <dd class="col-sm-9">
+                    <span th:if="${membership.plan.credits == null}" th:text="|${membership.classesUsed} used · unlimited|">unlimited</span>
+                    <span th:unless="${membership.plan.credits == null}"
+                          th:text="|${membership.classesUsed} used of ${membership.plan.credits} · ${membership.plan.credits - membership.classesUsed} left|">3 of 10</span>
+                </dd>
+            </dl>
+            <div th:if="${!expired}" class="mt-3">
+                <form th:if="${!membership.frozen}" th:action="@{/my/plan/freeze}" method="post" class="d-inline"
+                      data-confirm="Freeze your plan? You cannot book classes until you unfreeze it.">
+                    <button type="submit" class="btn btn-sm btn-outline-secondary">Freeze my plan</button>
+                </form>
+                <form th:if="${membership.frozen}" th:action="@{/my/plan/unfreeze}" method="post" class="d-inline">
+                    <button type="submit" class="btn btn-sm btn-bm">Unfreeze my plan</button>
+                </form>
+            </div>
+        </div>
+    </div>
+
+    <div class="card">
+        <div class="card-header bm-card-header">Available plans</div>
+        <div th:if="${!canBuy}" class="card-body border-bottom small text-muted">
+            You can buy a new plan when this one ends or its classes are used up. To change it now, ask the front desk.
+        </div>
+        <div class="table-responsive">
+            <table class="table align-middle mb-0">
+                <thead>
+                <tr>
+                    <th scope="col">Plan</th><th scope="col">Classes</th>
+                    <th scope="col" class="text-end">Price / month</th>
+                    <th scope="col"><span class="visually-hidden">Buy</span></th>
+                </tr>
+                </thead>
+                <tbody>
+                <tr th:each="p : ${plans}">
+                    <td th:text="${p.name}">Unlimited</td>
+                    <td th:text="${p.credits == null} ? 'Unlimited' : ${p.credits}">Unlimited</td>
+                    <td class="text-end" th:text="|€ ${#numbers.formatDecimal(p.monthlyPrice, 1, 'COMMA', 2, 'POINT')}|">€ 90.00</td>
+                    <td class="text-end">
+                        <form th:if="${canBuy}" th:action="@{/my/plan/{id}/buy(id=${p.id})}" method="post" class="m-0"
+                              th:data-confirm="|Buy ${p.name} for € ${p.monthlyPrice}? An invoice is created and the plan starts today.|">
+                            <button type="submit" class="btn btn-sm btn-bm"
+                                    th:text="${expired} ? 'Renew with this plan' : 'Choose'">Choose</button>
+                        </form>
+                    </td>
+                </tr>
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+</body>
+</html>

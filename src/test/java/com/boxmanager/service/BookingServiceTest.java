@@ -3,6 +3,7 @@ package com.boxmanager.service;
 import com.boxmanager.exception.MemberNotFoundException;
 import com.boxmanager.exception.OverdueBalanceException;
 import com.boxmanager.exception.QuotaExceededException;
+import com.boxmanager.model.Membership;
 import com.boxmanager.exception.SessionConflictException;
 import com.boxmanager.exception.SessionFullException;
 import com.boxmanager.exception.UnauthorizedActionException;
@@ -14,7 +15,7 @@ import com.boxmanager.model.Member;
 import com.boxmanager.model.Role;
 import com.boxmanager.model.SessionStatus;
 import com.boxmanager.model.Specialty;
-import com.boxmanager.repository.AppUserRepository;
+import com.boxmanager.repository.PersonRepository;
 import com.boxmanager.repository.BookingRepository;
 import com.boxmanager.repository.ClassSessionRepository;
 import com.boxmanager.repository.MemberRepository;
@@ -31,12 +32,14 @@ import java.math.BigDecimal;
 import java.util.List;
 import java.util.Optional;
 
+import static org.mockito.ArgumentMatchers.contains;
 import static com.boxmanager.service.Fixtures.NOW;
 import static com.boxmanager.service.Fixtures.TODAY;
 import static com.boxmanager.service.Fixtures.actingAs;
 import static com.boxmanager.service.Fixtures.classPack;
 import static com.boxmanager.service.Fixtures.coach;
 import static com.boxmanager.service.Fixtures.member;
+import static com.boxmanager.service.Fixtures.memberWithoutMembership;
 import static com.boxmanager.service.Fixtures.session;
 import static com.boxmanager.service.Fixtures.unlimited;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -48,6 +51,7 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
+import com.boxmanager.repository.InvoiceRepository;
 
 @ExtendWith(MockitoExtension.class)
 class BookingServiceTest {
@@ -63,14 +67,16 @@ class BookingServiceTest {
     @Mock private MemberRepository members;
     @Mock private InvoiceService invoiceService;
     @Mock private NotificationSender notifier;
-    @Mock private AppUserRepository users;
+    @Mock private InvoiceRepository invoiceRepository;
+    @Mock private PersonRepository users;
     @Mock private TransactionTemplate tx;
 
     private BookingService service;
 
     @BeforeEach
     void setUp() {
-        service = new BookingService(bookings, sessions, members, invoiceService, notifier,
+        WaitlistService waitlist = new WaitlistService(bookings, invoiceRepository, notifier, Fixtures.clock());
+        service = new BookingService(bookings, sessions, members, invoiceService, waitlist, notifier,
                 new AccessControl(users), Fixtures.clock(), tx, FEE, WAITLIST_CAP);
     }
 
@@ -218,7 +224,6 @@ class BookingServiceTest {
     @Test
     void bookClass_throwsMemberNotFoundForUnknownMember() {
         Long actor = actingAs(users, Role.RECEPTIONIST);
-        transactionsRunInline();
 
         assertThrows(MemberNotFoundException.class, () -> service.bookClass(actor, 999L, SESSION_ID));
     }
@@ -226,6 +231,7 @@ class BookingServiceTest {
     @Test
     void bookClass_byFinanceUser_throwsUnauthorized() {
         Long actor = actingAs(users, Role.FINANCE);
+        when(members.findById(MEMBER_ID)).thenReturn(Optional.of(member("Luis", unlimited())));
 
         assertThrows(UnauthorizedActionException.class, () -> service.bookClass(actor, MEMBER_ID, SESSION_ID));
         verifyNoInteractions(tx);
@@ -329,7 +335,9 @@ class BookingServiceTest {
         when(bookings.findById(BOOKING_ID)).thenReturn(Optional.of(cancelled));
         when(bookings.findBySessionAndStatusOrderByWaitlistPositionAsc(session, BookingStatus.WAITLISTED))
                 .thenReturn(List.of(first, second));
-        when(invoiceService.hasOverdueInvoice(overdue)).thenReturn(true);
+        Invoice unpaid = new Invoice("INV-00099", overdue, new BigDecimal("90.00"),
+                NOW.toLocalDate().minusDays(30), NOW.toLocalDate().minusDays(16));
+        when(invoiceRepository.findByMemberOrderByIssueDateDesc(overdue)).thenReturn(List.of(unpaid));
 
         // Act
         CancellationResult result = service.cancelBooking(actor, BOOKING_ID);
@@ -407,5 +415,76 @@ class BookingServiceTest {
         assertThat(session.isAttendanceConfirmed()).isTrue();
         assertThat(session.getAttendedCount()).isEqualTo(2);
         assertThat(stillBooked.getStatus()).isEqualTo(BookingStatus.NO_SHOW);
+    }
+
+    // ---------- plan dates ----------
+
+    @Test
+    void bookClass_throwsQuotaExceededWhenThePlanHasEnded() {
+        Long actor = actingAs(users, Role.RECEPTIONIST);
+        Member member = memberWithoutMembership("Luis");
+        member.setMembership(new Membership(unlimited(), NOW.toLocalDate().minusMonths(2),
+                NOW.toLocalDate().minusMonths(1)));
+        found(member, session(coach(Specialty.HYROX), NOW.plusDays(1), 10));
+        transactionsRunInline();
+
+        assertThrows(QuotaExceededException.class, () -> service.bookClass(actor, MEMBER_ID, SESSION_ID));
+    }
+
+    @Test
+    void bookClass_throwsQuotaExceededWhenTheClassIsAfterThePlanEnds() {
+        // the sample membership ends on June 30; the class is on July 2
+        Long actor = actingAs(users, Role.RECEPTIONIST);
+        found(member("Luis", unlimited()), session(coach(Specialty.HYROX), NOW.plusDays(17), 10));
+        transactionsRunInline();
+
+        assertThrows(QuotaExceededException.class, () -> service.bookClass(actor, MEMBER_ID, SESSION_ID));
+    }
+
+    // ---------- e-mails ----------
+
+    @Test
+    void bookClass_sendsAConfirmationWithACalendarFile() {
+        Long actor = actingAs(users, Role.RECEPTIONIST);
+        Member member = member("Luis", unlimited());
+        ClassSession session = session(coach(Specialty.HYROX), NOW.plusDays(1), 10);
+        found(member, session);
+        transactionsRunInline();
+        savedBookingsAreReturned();
+
+        service.bookClass(actor, MEMBER_ID, SESSION_ID);
+
+        verify(notifier).send(eq(member), eq(NotificationSender.CHANNEL_BOOKING_CONFIRMED), contains("You are booked"),
+                eq("class.ics"), contains("BEGIN:VEVENT"));
+    }
+
+    @Test
+    void bookClass_onAFullClass_sendsTheWaitlistEmail() {
+        Long actor = actingAs(users, Role.RECEPTIONIST);
+        Member member = member("Luis", unlimited());
+        ClassSession session = session(coach(Specialty.HYROX), NOW.plusDays(1), 1);
+        session.reserveSpot();
+        found(member, session);
+        transactionsRunInline();
+        savedBookingsAreReturned();
+
+        service.bookClass(actor, MEMBER_ID, SESSION_ID);
+
+        verify(notifier).send(eq(member), eq(NotificationSender.CHANNEL_WAITLIST_JOINED), contains("number 1"),
+                eq("class.ics"), contains("TENTATIVE"));
+    }
+
+    @Test
+    void cancelBooking_sendsACancellationEmail() {
+        Long actor = actingAs(users, Role.RECEPTIONIST);
+        Member member = member("Luis", classPack(10));
+        ClassSession session = session(coach(Specialty.HYROX), NOW.plusDays(2), 5);
+        session.reserveSpot();
+        member.getMembership().consumeCredit();
+        when(bookings.findById(BOOKING_ID)).thenReturn(Optional.of(Booking.confirmed(member, session, NOW)));
+
+        service.cancelBooking(actor, BOOKING_ID);
+
+        verify(notifier).send(eq(member), eq(NotificationSender.CHANNEL_BOOKING_CANCELLED), contains("credit was refunded"));
     }
 }

@@ -1,5 +1,6 @@
 package com.boxmanager.service;
 
+import com.boxmanager.model.Member;
 import com.boxmanager.model.NotificationLog;
 import com.boxmanager.repository.NotificationLogRepository;
 import org.springframework.stereotype.Service;
@@ -19,8 +20,14 @@ public class NotificationService {
         this.access = access;
     }
 
+    /** The e-mails sent to one client: staff, or the client themself ("My e-mails"). */
+    public List<NotificationLog> listFor(Long actorId, Member member) {
+        access.requireCanView(actorId, member);
+        return logs.findByRecipientOrderBySentAtDesc(member);
+    }
+
     public List<NotificationLog> list(Long actorId) {
-        access.requireActor(actorId);
+        access.requireStaff(actorId);
         return logs.findAllByOrderBySentAtDesc();
     }
 }

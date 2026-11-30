@@ -24,7 +24,7 @@
 
                 <form th:action="@{/login}" method="post" novalidate>
                     <div class="mb-3">
-                        <label for="username" class="form-label">Username</label>
+                        <label for="username" class="form-label">Username or email</label>
                         <input type="text" id="username" name="username" class="form-control"
                                autocomplete="username" required autofocus>
                     </div>
@@ -35,6 +35,8 @@
                     </div>
                     <button type="submit" class="btn btn-bm w-100">Sign in</button>
                 </form>
+                <p class="text-center small mt-3 mb-1"><a th:href="@{/forgot-password}">Forgot your password?</a></p>
+                <p class="text-center small mb-0">New here? <a th:href="@{/register}">Create your account</a></p>
             </div>
         </div>
 

@@ -22,6 +22,7 @@ public class Navigation {
                 .map(role -> Arrays.stream(WebPage.values())
                         .filter(WebPage::isInMenu)
                         .filter(page -> page.allows(role))
+                        .filter(page -> !(role == Role.CLIENT && page == WebPage.DASHBOARD)) // their home is My home
                         .toList())
                 .orElse(List.of());
     }

@@ -31,7 +31,7 @@ public class PerformanceController {
     }
 
     @GetMapping
-    @Operation(summary = "Records of a member (coaches and SYS_ADMIN; not RECEPTIONIST)")
+    @Operation(summary = "Records of a member (coaches and SYS_ADMIN, or the client themself; not RECEPTIONIST)")
     public List<PerformanceRecordResponse> forMember(@ActingUser Long actorId, @RequestParam Long memberId) {
         return performanceService.listForMember(actorId, memberId).stream()
                 .map(PerformanceRecordResponse::from).toList();

@@ -14,13 +14,21 @@ import org.springframework.web.method.support.ModelAndViewContainer;
  * Resolves {@link ActingUser} parameters: the id of the user the services should check.
  * <ol>
  *   <li>A logged-in user (web form login, or HTTP Basic on the API) always wins.</li>
- *   <li>Otherwise the {@value #HEADER} header is used (API clients such as Postman or Swagger).</li>
+ *   <li>Otherwise the {@value #HEADER} header is used, but only when {@code boxmanager.api.allow-user-id-header}
+ *       is true. It identifies a user WITHOUT a password, so it is off by default (anybody could send the id of
+ *       the admin). It is meant for quick tests with Postman or Swagger; otherwise use HTTP Basic.</li>
  * </ol>
  * Controllers never read the header or the session themselves.
  */
 public class ActingUserArgumentResolver implements HandlerMethodArgumentResolver {
 
     public static final String HEADER = "X-User-Id";
+
+    private final boolean allowHeader;
+
+    public ActingUserArgumentResolver(boolean allowHeader) {
+        this.allowHeader = allowHeader;
+    }
 
     @Override
     public boolean supportsParameter(MethodParameter parameter) {
@@ -36,9 +44,11 @@ public class ActingUserArgumentResolver implements HandlerMethodArgumentResolver
                 && authentication.getPrincipal() instanceof BoxManagerUserDetails user) {
             return user.getId();
         }
-        String raw = webRequest.getHeader(HEADER);
+        String raw = allowHeader ? webRequest.getHeader(HEADER) : null;
         if (raw == null || raw.isBlank()) {
-            throw new UnauthorizedActionException("Missing " + HEADER + " header or HTTP Basic credentials");
+            throw new UnauthorizedActionException(allowHeader
+                    ? "Missing " + HEADER + " header or HTTP Basic credentials"
+                    : "Send HTTP Basic credentials (the " + HEADER + " header is switched off)");
         }
         try {
             return Long.valueOf(raw.trim());

@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org"
+      th:replace="~{fragments/layout :: layout(~{::title}, ~{::content})}">
+<head>
+    <title>Home &middot; BoxManager</title>
+</head>
+<body>
+<div th:fragment="content">
+    <div class="d-flex flex-wrap justify-content-between align-items-baseline mb-3">
+        <h1 class="h3 mb-0" th:text="|Hi, ${me.firstName}!|">Hi!</h1>
+        <span class="text-muted" th:text="${me.memberCode}">MEM-0001</span>
+    </div>
+
+    <div th:if="${blockReason}" class="alert alert-warning d-flex flex-wrap justify-content-between align-items-center gap-2" role="alert">
+        <span th:text="${blockReason}">Reason</span>
+        <a th:href="@{/my/plan}" class="btn btn-sm btn-dark">See plans</a>
+    </div>
+
+    <div class="row g-3 mb-4">
+        <div class="col-md-4">
+            <div class="card bm-stat h-100"><div class="card-body">
+                <div class="bm-stat-label">My plan</div>
+                <div class="bm-stat-value fs-4" th:text="${membership != null} ? ${membership.plan.name} : 'No plan yet'">Plan</div>
+                <div class="bm-stat-note" th:if="${membership != null}"
+                     th:text="|valid until ${#temporals.format(membership.endDate, 'd MMM yyyy')}${membership.frozen ? ' (frozen)' : ''}|">valid</div>
+            </div></div>
+        </div>
+        <div class="col-md-4">
+            <div class="card bm-stat h-100"><div class="card-body">
+                <div class="bm-stat-label">Upcoming classes</div>
+                <div class="bm-stat-value" th:text="${upcomingCount}">0</div>
+                <div class="bm-stat-note"><a th:href="@{/my/bookings}">See my bookings</a></div>
+            </div></div>
+        </div>
+        <div class="col-md-4">
+            <div class="card bm-stat bm-stat-money h-100"><div class="card-body">
+                <div class="bm-stat-label">Open balance</div>
+                <div class="bm-stat-value" th:text="|€ ${#numbers.formatDecimal(openBalance, 1, 'COMMA', 2, 'POINT')}|">€ 0.00</div>
+                <div class="bm-stat-note"><a th:href="@{/my/invoices}">See my invoices</a></div>
+            </div></div>
+        </div>
+    </div>
+
+    <div class="card">
+        <div class="card-header bm-card-header d-flex justify-content-between align-items-center">
+            <span>Next classes</span>
+            <a th:href="@{/my/schedule}" class="btn btn-sm btn-bm">Book a class</a>
+        </div>
+        <div th:if="${#lists.isEmpty(upcoming)}" class="card-body text-muted">
+            You have no upcoming classes. Open the schedule and book your next one.
+        </div>
+        <ul th:unless="${#lists.isEmpty(upcoming)}" class="list-group list-group-flush">
+            <li class="list-group-item d-flex flex-wrap justify-content-between align-items-center gap-2" th:each="b : ${upcoming}">
+                <span>
+                    <span th:replace="~{fragments/components :: badge('type', ${b.sessionType})}">HYROX</span>
+                    <strong class="ms-2" th:text="${#temporals.format(b.sessionStart, 'EEEE d MMM, HH:mm')}">Mon 1 Jun, 18:00</strong>
+                </span>
+                <span th:if="${b.status.name() == 'WAITLISTED'}" class="badge text-bg-warning"
+                      th:text="|Waitlist #${b.waitlistPosition}|">Waitlist</span>
+                <span th:if="${b.status.name() == 'BOOKED'}" class="badge text-bg-success">Booked</span>
+            </li>
+        </ul>
+    </div>
+</div>
+</body>
+</html>

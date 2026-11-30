@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org"
+      th:replace="~{fragments/layout :: layout(~{::title}, ~{::content})}">
+<head>
+    <title>My profile &middot; BoxManager</title>
+</head>
+<body>
+<div th:fragment="content">
+    <h1 class="h3 mb-3">My profile</h1>
+    <div class="row g-4">
+        <div class="col-lg-6">
+            <div class="card">
+                <div class="card-header bm-card-header">My details</div>
+                <div class="card-body">
+                    <form th:action="@{/my/profile}" th:object="${profileForm}" method="post" novalidate>
+                        <div class="mb-3">
+                            <label class="form-label">Email (your login)</label>
+                            <input type="email" class="form-control" th:value="${me.email}" disabled>
+                        </div>
+                        <div class="row g-3">
+                            <div class="col-md-6">
+                                <label for="firstName" class="form-label">First name *</label>
+                                <input type="text" th:field="*{firstName}" class="form-control" th:errorclass="is-invalid">
+                                <div class="invalid-feedback" th:if="${#fields.hasErrors('firstName')}" th:errors="*{firstName}">Error</div>
+                            </div>
+                            <div class="col-md-6">
+                                <label for="lastName" class="form-label">Last name *</label>
+                                <input type="text" th:field="*{lastName}" class="form-control" th:errorclass="is-invalid">
+                                <div class="invalid-feedback" th:if="${#fields.hasErrors('lastName')}" th:errors="*{lastName}">Error</div>
+                            </div>
+                            <div class="col-12">
+                                <label for="phone" class="form-label">Phone</label>
+                                <input type="tel" th:field="*{phone}" class="form-control" th:errorclass="is-invalid">
+                                <div class="invalid-feedback" th:if="${#fields.hasErrors('phone')}" th:errors="*{phone}">Error</div>
+                            </div>
+                            <div class="col-12">
+                                <div class="form-check">
+                                    <input type="checkbox" th:field="*{remindersEnabled}" class="form-check-input">
+                                    <label for="remindersEnabled1" class="form-check-label">E-mail me a reminder before each class</label>
+                                </div>
+                            </div>
+                        </div>
+                        <button type="submit" class="btn btn-bm mt-3">Save</button>
+                        <span class="text-muted small ms-2" th:text="|Member code: ${me.memberCode}|">MEM-0001</span>
+                    </form>
+                </div>
+            </div>
+        </div>
+        <div class="col-lg-6">
+            <div class="card">
+                <div class="card-header bm-card-header">Change password</div>
+                <div class="card-body">
+                    <form th:action="@{/my/profile/password}" th:object="${passwordForm}" method="post" novalidate>
+                        <div class="mb-3">
+                            <label for="currentPassword" class="form-label">Current password *</label>
+                            <input type="password" th:field="*{currentPassword}" class="form-control" th:errorclass="is-invalid" autocomplete="current-password">
+                            <div class="invalid-feedback" th:if="${#fields.hasErrors('currentPassword')}" th:errors="*{currentPassword}">Error</div>
+                        </div>
+                        <div class="mb-3">
+                            <label for="newPassword" class="form-label">New password * <span class="text-muted small">(8+ characters)</span></label>
+                            <input type="password" th:field="*{newPassword}" class="form-control" th:errorclass="is-invalid" autocomplete="new-password">
+                            <div class="invalid-feedback" th:if="${#fields.hasErrors('newPassword')}" th:errors="*{newPassword}">Error</div>
+                        </div>
+                        <div class="mb-3">
+                            <label for="confirmPassword" class="form-label">Repeat the new password *</label>
+                            <input type="password" th:field="*{confirmPassword}" class="form-control" th:errorclass="is-invalid" autocomplete="new-password">
+                            <div class="invalid-feedback" th:if="${#fields.hasErrors('confirmPassword')}" th:errors="*{confirmPassword}">Error</div>
+                        </div>
+                        <button type="submit" class="btn btn-outline-dark">Change password</button>
+                    </form>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+</body>
+</html>

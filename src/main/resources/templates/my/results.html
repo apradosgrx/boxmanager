@@ -1,0 +1,30 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org"
+      th:replace="~{fragments/layout :: layout(~{::title}, ~{::content})}">
+<head>
+    <title>My results &middot; BoxManager</title>
+</head>
+<body>
+<div th:fragment="content">
+    <h1 class="h3 mb-3">My results</h1>
+    <div class="card">
+        <div th:if="${#lists.isEmpty(records)}" class="card-body text-muted">
+            No results yet. Your coach records HYROX times and strength lifts after class.
+        </div>
+        <div th:unless="${#lists.isEmpty(records)}" class="table-responsive">
+            <table class="table align-middle mb-0">
+                <thead><tr><th scope="col">Date</th><th scope="col">Type</th><th scope="col">Result</th><th scope="col">Coach</th></tr></thead>
+                <tbody>
+                <tr th:each="r : ${records}">
+                    <td class="text-nowrap" th:text="${#temporals.format(r.date, 'd MMM yyyy')}">1 Jun 2026</td>
+                    <td><span th:replace="~{fragments/components :: badge('type', ${r.specialty})}">HYROX</span></td>
+                    <td th:text="${r.summary}">Summary</td>
+                    <td th:text="${r.coachName}">Coach</td>
+                </tr>
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+</body>
+</html>

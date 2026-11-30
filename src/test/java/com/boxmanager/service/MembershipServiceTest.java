@@ -7,7 +7,7 @@ import com.boxmanager.model.Membership;
 import com.boxmanager.model.MembershipPlan;
 import com.boxmanager.model.MonthlyUnlimited;
 import com.boxmanager.model.Role;
-import com.boxmanager.repository.AppUserRepository;
+import com.boxmanager.repository.PersonRepository;
 import com.boxmanager.repository.MemberRepository;
 import com.boxmanager.repository.MembershipPlanRepository;
 import org.junit.jupiter.api.BeforeEach;
@@ -33,6 +33,7 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
+import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 
 @ExtendWith(MockitoExtension.class)
 class MembershipServiceTest {
@@ -44,7 +45,8 @@ class MembershipServiceTest {
     @Mock private MembershipPlanRepository plans;
     @Mock private InvoiceService invoiceService;
     @Mock private AuditService audit;
-    @Mock private AppUserRepository users;
+    @Mock private PersonRepository users;
+    @Mock private WaitlistService waitlist;
 
     private MembershipService service;
     private final MembershipPlan premium = new MonthlyUnlimited("Premium", new BigDecimal("90.00"));
@@ -52,8 +54,8 @@ class MembershipServiceTest {
     @BeforeEach
     void setUp() {
         AccessControl access = new AccessControl(users);
-        MemberService memberService = new MemberService(members, access);
-        service = new MembershipService(members, plans, memberService, invoiceService, audit, access, Fixtures.clock());
+        MemberService memberService = new MemberService(members, users, new BCryptPasswordEncoder(4), org.mockito.Mockito.mock(NotificationSender.class), access);
+        service = new MembershipService(members, plans, memberService, invoiceService, waitlist, audit, access, Fixtures.clock());
     }
 
     private Member existingMember(Member member) {
@@ -160,5 +162,67 @@ class MembershipServiceTest {
         existingMember(memberWithoutMembership("Luis"));
 
         assertThrows(InvalidRequestException.class, () -> service.unfreeze(actor, MEMBER_ID));
+    }
+
+    // ---------- a client buys and freezes their own plan ----------
+
+    /** Makes {@code client} the logged-in person and returns their id (the test uses id 100 for the actor). */
+    private Long loggedInAs(Member client) {
+        when(users.findById(Fixtures.ACTOR_ID)).thenReturn(Optional.of(client));
+        return Fixtures.ACTOR_ID;
+    }
+
+    @Test
+    void sellPlan_clientWithoutPlan_buysForThemself() {
+        Member client = existingMember(memberWithoutMembership("Eva"));
+        Long actor = loggedInAs(client);
+        when(plans.findById(PLAN_ID)).thenReturn(Optional.of(premium));
+
+        Membership membership = service.sellPlan(actor, MEMBER_ID, PLAN_ID, null);
+
+        assertThat(client.getMembership()).isSameAs(membership);
+        verify(invoiceService).createInvoice(anyString(), eq(client), eq(new BigDecimal("90.00")), anyString());
+    }
+
+    @Test
+    void sellPlan_clientWithAnActivePlan_isRefused() {
+        Member client = existingMember(member("Eva", premium)); // June 1-30, unlimited: still active on June 15
+        Long actor = loggedInAs(client);
+        when(plans.findById(PLAN_ID)).thenReturn(Optional.of(premium));
+
+        assertThrows(InvalidRequestException.class, () -> service.sellPlan(actor, MEMBER_ID, PLAN_ID, null));
+        verify(invoiceService, never()).createInvoice(anyString(), any(), any(), anyString());
+    }
+
+    @Test
+    void sellPlan_clientWhosePlanEnded_mayBuyAgain() {
+        Member client = existingMember(memberWithoutMembership("Eva"));
+        client.setMembership(new Membership(premium, LocalDate.of(2026, 4, 1), LocalDate.of(2026, 4, 30)));
+        Long actor = loggedInAs(client);
+        when(plans.findById(PLAN_ID)).thenReturn(Optional.of(premium));
+
+        Membership renewed = service.sellPlan(actor, MEMBER_ID, PLAN_ID, null);
+
+        assertThat(renewed.getStartDate()).isEqualTo(TODAY);
+    }
+
+    @Test
+    void sellPlan_clientForSomeoneElse_throwsUnauthorized() {
+        existingMember(memberWithoutMembership("Luis"));
+        Long actor = loggedInAs(memberWithoutMembership("Eva")); // another client
+
+        assertThrows(UnauthorizedActionException.class, () -> service.sellPlan(actor, MEMBER_ID, PLAN_ID, null));
+    }
+
+    @Test
+    void freeze_clientFreezesOwnPlan_butNotSomeoneElses() {
+        Member client = existingMember(member("Eva", premium));
+        Long actor = loggedInAs(client);
+
+        assertThat(service.freeze(actor, MEMBER_ID).isFrozen()).isTrue();
+
+        Member other = existingMember(member("Luis", premium));
+        assertThrows(UnauthorizedActionException.class, () -> service.freeze(actor, MEMBER_ID));
+        assertThat(other.getMembership().isFrozen()).isFalse();
     }
 }

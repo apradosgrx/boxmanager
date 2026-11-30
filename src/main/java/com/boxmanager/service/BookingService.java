@@ -8,16 +8,15 @@ import com.boxmanager.exception.SessionConflictException;
 import com.boxmanager.exception.SessionFullException;
 import com.boxmanager.exception.SessionNotFoundException;
 import com.boxmanager.exception.UnauthorizedActionException;
-import com.boxmanager.model.AppUser;
 import com.boxmanager.model.Booking;
 import com.boxmanager.model.BookingStatus;
 import com.boxmanager.model.ClassSession;
 import com.boxmanager.model.Invoice;
 import com.boxmanager.model.Member;
 import com.boxmanager.model.Membership;
+import com.boxmanager.model.Person;
 import com.boxmanager.model.Role;
 import com.boxmanager.model.SessionStatus;
-import com.boxmanager.model.Specialty;
 import com.boxmanager.repository.BookingRepository;
 import com.boxmanager.repository.ClassSessionRepository;
 import com.boxmanager.repository.MemberRepository;
@@ -32,6 +31,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.Duration;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.EnumSet;
 import java.util.List;
@@ -40,7 +40,11 @@ import java.util.Set;
 
 /**
  * Business rules 2 and 3: booking (quota, overdue check, capped waitlist, safe last spot) and
- * cancellation (late fee, credit refund, waitlist promotion), plus attendance.
+ * cancellation (late fee, credit refund, waitlist promotion through {@link WaitlistService}), plus attendance.
+ *
+ * <p>Who may book or cancel is decided by {@link Person#canBookFor}: a receptionist for anyone, a client
+ * only for themself. Who may take attendance is decided by {@link Person#canManage}: the coach of the
+ * class type.
  *
  * <p>{@link #bookClass} is deliberately NOT annotated with @Transactional. Each attempt runs in
  * its own transaction through {@link TransactionTemplate}, so when the optimistic lock on the
@@ -57,6 +61,7 @@ public class BookingService {
     private final ClassSessionRepository sessions;
     private final MemberRepository members;
     private final InvoiceService invoiceService;
+    private final WaitlistService waitlist;
     private final NotificationSender notifier;
     private final AccessControl access;
     private final Clock clock;
@@ -65,8 +70,8 @@ public class BookingService {
     private final int waitlistCap;
 
     public BookingService(BookingRepository bookings, ClassSessionRepository sessions, MemberRepository members,
-                          InvoiceService invoiceService, NotificationSender notifier, AccessControl access,
-                          Clock clock, TransactionTemplate tx,
+                          InvoiceService invoiceService, WaitlistService waitlist, NotificationSender notifier,
+                          AccessControl access, Clock clock, TransactionTemplate tx,
                           @Value("${boxmanager.late-cancel-fee:5.00}") BigDecimal lateCancelFee,
                           @Value("${boxmanager.waitlist-cap:5}") int waitlistCap) {
         if (waitlistCap < 0) {
@@ -76,6 +81,7 @@ public class BookingService {
         this.sessions = sessions;
         this.members = members;
         this.invoiceService = invoiceService;
+        this.waitlist = waitlist;
         this.notifier = notifier;
         this.access = access;
         this.clock = clock;
@@ -87,11 +93,15 @@ public class BookingService {
     /**
      * Books a member into a session. If the session is full the booking is WAITLISTED; if the
      * waitlist has also reached {@code boxmanager.waitlist-cap}, SessionFullException is thrown.
+     * People already on the waitlist get free spots first, so a new booking never jumps the queue.
      * If two people race for the last spot, the loser's optimistic lock fails; we retry once,
      * and if it fails again the member is waitlisted.
      */
     public Booking bookClass(Long actorId, Long memberId, Long sessionId) {
-        access.require(actorId, Role.RECEPTIONIST);
+        Person actor = access.requireActor(actorId);
+        Member target = members.findById(memberId)
+                .orElseThrow(() -> new MemberNotFoundException("Member not found: " + memberId));
+        requireCanBookFor(actor, target);
         try {
             return tx.execute(status -> attemptBooking(memberId, sessionId, true));
         } catch (OptimisticLockingFailureException firstConflict) {
@@ -115,27 +125,56 @@ public class BookingService {
         if (!bookings.findBySessionAndMemberAndStatusIn(session, member, ACTIVE).isEmpty()) {
             throw new SessionConflictException(member.getFullName() + " is already booked or waitlisted for this session");
         }
-        requireCanBook(member);
+        requireCanBook(member, session);
 
         LocalDateTime now = LocalDateTime.now(clock);
+        waitlist.fillOpenSpots(session); // people already waiting come first
         if (mayTakeSpot && !session.isFull()) {
             session.reserveSpot();
             member.getMembership().consumeCredit();
             sessions.saveAndFlush(session); // version check happens here
-            return bookings.save(Booking.confirmed(member, session, now));
+            Booking confirmed = bookings.save(Booking.confirmed(member, session, now));
+            notifyBooked(confirmed);
+            return confirmed;
         }
         long waiting = bookings.countBySessionAndStatus(session, BookingStatus.WAITLISTED);
         if (waiting >= waitlistCap) {
             throw new SessionFullException("Session " + sessionId + " is full and its waitlist is full ("
                     + waitlistCap + " people waiting)");
         }
-        return bookings.save(Booking.waitlisted(member, session, (int) waiting + 1, now));
+        Booking waitlisted = bookings.save(Booking.waitlisted(member, session, (int) waiting + 1, now));
+        notifier.send(member, NotificationSender.CHANNEL_WAITLIST_JOINED, "The " + session.getType() + " class on "
+                + session.getStart() + " is full. You are number " + waitlisted.getWaitlistPosition()
+                + " on the waitlist. If a spot opens up we book you in automatically and e-mail you.",
+                "class.ics", CalendarFile.of(List.of(waitlisted), now));
+        return waitlisted;
     }
 
-    private void requireCanBook(Member member) {
+    /** Confirmation e-mail with the class details and a calendar file ("sync" to the client's own calendar). */
+    private void notifyBooked(Booking booking) {
+        ClassSession session = booking.getSession();
+        notifier.send(booking.getMember(), NotificationSender.CHANNEL_BOOKING_CONFIRMED,
+                "You are booked for the " + session.getType() + " class on " + session.getStart() + " ("
+                        + session.getDurationMinutes() + " min) in " + session.getRoom() + " with "
+                        + session.getCoach().getFullName() + ". You can cancel for free until "
+                        + LATE_CANCEL_WINDOW.toHours() + " hours before the start; after that the credit is kept and a "
+                        + lateCancelFee + " EUR fee applies. The attached calendar file adds the class to your calendar.",
+                "class.ics", CalendarFile.of(List.of(booking), LocalDateTime.now(clock)));
+    }
+
+    private void requireCanBook(Member member, ClassSession session) {
         Membership membership = member.getMembership();
         if (membership == null) {
             throw new QuotaExceededException(member.getFullName() + " has no membership");
+        }
+        LocalDate today = LocalDate.now(clock);
+        if (membership.isExpiredOn(today)) {
+            throw new QuotaExceededException(member.getFullName() + "'s plan ended on " + membership.getEndDate()
+                    + ": a new plan is needed");
+        }
+        if (session.getStart().toLocalDate().isAfter(membership.getEndDate())) {
+            throw new QuotaExceededException(member.getFullName() + "'s plan ends on " + membership.getEndDate()
+                    + ", before this class: renew the plan to book it");
         }
         if (membership.isFrozen()) {
             throw new QuotaExceededException(member.getFullName() + "'s membership is frozen");
@@ -148,10 +187,11 @@ public class BookingService {
         }
     }
 
-    private boolean canBook(Member member) {
-        Membership membership = member.getMembership();
-        return membership != null && !membership.isFrozen() && membership.hasQuotaLeft()
-                && !invoiceService.hasOverdueInvoice(member);
+    private static void requireCanBookFor(Person actor, Member member) {
+        if (!actor.canBookFor(member)) {
+            throw new UnauthorizedActionException("Role " + actor.getRole() + " is not allowed to book or cancel for "
+                    + member.getFullName());
+        }
     }
 
     /**
@@ -161,8 +201,9 @@ public class BookingService {
      */
     @Transactional
     public CancellationResult cancelBooking(Long actorId, Long bookingId) {
-        AppUser actor = access.require(actorId, Role.RECEPTIONIST);
+        Person actor = access.requireActor(actorId);
         Booking booking = findBooking(bookingId);
+        requireCanBookFor(actor, booking.getMember());
         ClassSession session = booking.getSession();
         BookingStatus previous = booking.getStatus();
         try {
@@ -175,14 +216,21 @@ public class BookingService {
         if (previous == BookingStatus.BOOKED) {
             session.releaseSpot();
             if (isLateCancellation(session)) {
-                lateFee = Optional.of(invoiceService.createInvoice(actor.getUsername(), booking.getMember(),
+                lateFee = Optional.of(invoiceService.createInvoice(actor.getAuditName(), booking.getMember(),
                         lateCancelFee, "late cancellation of session " + session.getId()));
             } else {
                 refundCredit(booking.getMember());
             }
         }
-        Optional<Booking> promoted = promoteFirstEligible(session);
-        renumberWaitlist(session);
+        notifier.send(booking.getMember(), NotificationSender.CHANNEL_BOOKING_CANCELLED,
+                previous == BookingStatus.WAITLISTED
+                        ? "You left the waitlist of the " + session.getType() + " class on " + session.getStart() + "."
+                        : "Your booking for the " + session.getType() + " class on " + session.getStart()
+                        + " was cancelled. " + (lateFee.isPresent()
+                        ? "It was less than " + LATE_CANCEL_WINDOW.toHours() + " hours before the start, so the credit "
+                        + "is kept and a " + lateFee.get().getAmount() + " EUR fee was invoiced."
+                        : "Your credit was refunded."));
+        Optional<Booking> promoted = waitlist.fillOpenSpots(session).stream().findFirst();
         return new CancellationResult(booking, lateFee, promoted);
     }
 
@@ -198,40 +246,24 @@ public class BookingService {
         }
     }
 
-    private Optional<Booking> promoteFirstEligible(ClassSession session) {
-        if (session.getStatus() != SessionStatus.SCHEDULED || session.isFull()) {
-            return Optional.empty();
-        }
-        for (Booking candidate : waitlist(session)) {
-            Member member = candidate.getMember();
-            if (!canBook(member)) {
-                log.info("Skipping waitlisted member {} for session {}: no quota or overdue invoice",
-                        member.getMemberCode(), session.getId());
+    /**
+     * Frees everything a client still holds before the client is deleted: booked spots are released
+     * (and offered to the waitlist), waitlist places are given up. No fees are charged.
+     */
+    @Transactional
+    public void releaseAllFor(Member member) {
+        for (Booking booking : bookings.findByMemberOrderByBookedAtDesc(member)) {
+            BookingStatus previous = booking.getStatus();
+            if (!ACTIVE.contains(previous)) {
                 continue;
             }
-            candidate.promoteFromWaitlist();
-            session.reserveSpot();
-            member.getMembership().consumeCredit();
-            notifier.send(member, NotificationSender.CHANNEL_WAITLIST_PROMOTION,
-                    "Good news " + member.getFirstName() + ": a spot opened up and you are now booked for the "
-                            + session.getType() + " class on " + session.getStart());
-            return Optional.of(candidate);
+            booking.cancel();
+            ClassSession session = booking.getSession();
+            if (previous == BookingStatus.BOOKED) {
+                session.releaseSpot();
+            }
+            waitlist.fillOpenSpots(session);
         }
-        return Optional.empty();
-    }
-
-    private void renumberWaitlist(ClassSession session) {
-        List<Booking> remaining = waitlist(session);
-        for (int i = 0; i < remaining.size(); i++) {
-            remaining.get(i).moveToWaitlistPosition(i + 1);
-        }
-    }
-
-    private List<Booking> waitlist(ClassSession session) {
-        return bookings.findBySessionAndStatusOrderByWaitlistPositionAsc(session, BookingStatus.WAITLISTED)
-                .stream()
-                .filter(b -> b.getStatus() == BookingStatus.WAITLISTED)
-                .toList();
     }
 
     @Transactional
@@ -250,18 +282,18 @@ public class BookingService {
     @Transactional
     public Booking markNoShow(Long actorId, Long bookingId) {
         Booking booking = findBooking(bookingId);
-        AppUser actor = requireCoachFor(actorId, booking.getSession());
+        Person actor = requireCoachFor(actorId, booking.getSession());
         applyNoShow(actor, booking);
         return booking;
     }
 
-    private void applyNoShow(AppUser actor, Booking booking) {
+    private void applyNoShow(Person actor, Booking booking) {
         try {
             booking.markNoShow();
         } catch (IllegalStateException e) {
             throw new SessionConflictException("Only booked members can be marked as no-show");
         }
-        invoiceService.createInvoice(actor.getUsername(), booking.getMember(), lateCancelFee,
+        invoiceService.createInvoice(actor.getAuditName(), booking.getMember(), lateCancelFee,
                 "no-show for session " + booking.getSession().getId());
     }
 
@@ -272,7 +304,7 @@ public class BookingService {
     @Transactional
     public ClassSession confirmAttendance(Long actorId, Long sessionId) {
         ClassSession session = findSession(sessionId);
-        AppUser actor = requireCoachFor(actorId, session);
+        Person actor = requireCoachFor(actorId, session);
         if (session.isAttendanceConfirmed()) {
             throw new SessionConflictException("Attendance is already confirmed for session " + sessionId);
         }
@@ -290,10 +322,9 @@ public class BookingService {
         return session;
     }
 
-    private AppUser requireCoachFor(Long actorId, ClassSession session) {
-        AppUser actor = access.require(actorId, Role.HYROX_COACH, Role.STRENGTH_COACH);
-        Optional<Specialty> specialty = AccessControl.coachSpecialty(actor.getRole());
-        if (specialty.isEmpty() || specialty.get() != session.getType()) {
+    private Person requireCoachFor(Long actorId, ClassSession session) {
+        Person actor = access.require(actorId, Role.HYROX_COACH, Role.STRENGTH_COACH);
+        if (!actor.canManage(session)) {
             throw new UnauthorizedActionException("A " + actor.getRole() + " cannot manage "
                     + session.getType() + " classes");
         }
@@ -302,15 +333,16 @@ public class BookingService {
 
     @Transactional(readOnly = true)
     public List<Booking> listForSession(Long actorId, Long sessionId) {
-        access.requireActor(actorId);
+        access.requireStaff(actorId); // the list shows other people's names
         return bookings.findBySession(findSession(sessionId));
     }
 
     @Transactional(readOnly = true)
     public List<Booking> listForMember(Long actorId, Long memberId) {
-        access.requireActor(actorId);
+        Person actor = access.requireActor(actorId);
         Member member = members.findById(memberId)
                 .orElseThrow(() -> new MemberNotFoundException("Member not found: " + memberId));
+        access.requireCanView(actor, member);
         return bookings.findByMemberOrderByBookedAtDesc(member);
     }
 

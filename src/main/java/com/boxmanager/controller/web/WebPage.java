@@ -27,7 +27,16 @@ public enum WebPage {
     COACH_PAY("/coach-pay", "Coach pay", true, Role.FINANCE),
     AUDIT("/audit", "Audit log", true, Role.FINANCE, Role.SYS_ADMIN),
     NOTIFICATIONS("/notifications", "Notifications", true, Role.RECEPTIONIST, Role.SYS_ADMIN),
-    USERS("/users", "Users", true, Role.SYS_ADMIN);
+    USERS("/users", "Users", true, Role.SYS_ADMIN),
+    // The client's own pages. A client's home replaces the staff dashboard in the menu (see Navigation).
+    MY_HOME("/my/home", "Home", true, Role.CLIENT),
+    MY_SCHEDULE("/my/schedule", "Schedule", true, Role.CLIENT),
+    MY_BOOKINGS("/my/bookings", "My bookings", true, Role.CLIENT),
+    MY_PLAN("/my/plan", "My plan", true, Role.CLIENT),
+    MY_INVOICES("/my/invoices", "My invoices", true, Role.CLIENT),
+    MY_RESULTS("/my/results", "My results", true, Role.CLIENT),
+    MY_EMAILS("/my/emails", "My e-mails", true, Role.CLIENT),
+    MY_PROFILE("/my/profile", "My profile", true, Role.CLIENT);
 
     private final String path;
     private final String label;

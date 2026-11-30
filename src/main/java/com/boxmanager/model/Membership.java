@@ -50,6 +50,11 @@ public class Membership {
         }
     }
 
+    /** True when the plan ended before {@code day}: the member must buy a new plan to book again. */
+    public boolean isExpiredOn(LocalDate day) {
+        return endDate.isBefore(day);
+    }
+
     public boolean hasQuotaLeft() {
         return plan.hasQuotaLeft(classesUsed);
     }

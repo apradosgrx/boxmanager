@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org"
+      th:replace="~{fragments/layout :: layout(~{::title}, ~{::content})}">
+<head>
+    <title>Schedule &middot; BoxManager</title>
+</head>
+<body>
+<div th:fragment="content">
+    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+        <div>
+            <h1 class="h3 mb-0">Book a class</h1>
+            <span class="text-muted"
+                  th:text="|Week of ${#temporals.format(monday, 'd MMM')} – ${#temporals.format(sunday, 'd MMM yyyy')}|">week</span>
+        </div>
+        <div class="d-flex flex-wrap gap-2">
+            <div class="btn-group" role="group" aria-label="Class type">
+                <a th:href="@{/my/schedule(week=${monday})}" class="btn btn-outline-dark" th:classappend="${type == null} ? 'active'">All</a>
+                <a th:each="t : ${types}" th:href="@{/my/schedule(week=${monday}, type=${t})}" class="btn btn-outline-dark"
+                   th:classappend="${type == t} ? 'active'" th:text="${t}">HYROX</a>
+            </div>
+            <div class="btn-group" role="group" aria-label="Change week">
+                <a th:href="@{/my/schedule(week=${monday.minusWeeks(1)}, type=${type})}" class="btn btn-outline-dark">&larr; Previous</a>
+                <a th:href="@{/my/schedule(type=${type})}" class="btn btn-outline-dark">This week</a>
+                <a th:href="@{/my/schedule(week=${monday.plusWeeks(1)}, type=${type})}" class="btn btn-outline-dark">Next &rarr;</a>
+            </div>
+        </div>
+    </div>
+
+    <div th:if="${blockReason}" class="alert alert-warning d-flex flex-wrap justify-content-between align-items-center gap-2" role="alert">
+        <span th:text="${blockReason}">Reason</span>
+        <a th:href="@{/my/plan}" class="btn btn-sm btn-dark">See plans</a>
+    </div>
+
+    <div class="bm-week">
+        <section class="bm-day" th:each="day : ${days}" th:classappend="${day.date == today} ? 'is-today'"
+                 th:attr="aria-label=${#temporals.format(day.date, 'EEEE d MMMM')}">
+            <header class="bm-day-header">
+                <span th:text="${#temporals.format(day.date, 'EEE')}">Mon</span>
+                <strong th:text="${#temporals.format(day.date, 'd')}">1</strong>
+            </header>
+            <p th:if="${#lists.isEmpty(day.sessions)}" class="text-muted small mb-0">No classes</p>
+            <article class="bm-session-card" th:each="c : ${day.sessions}"
+                     th:with="s=${c.session}"
+                     th:classappend="${s.status.name() == 'CANCELLED'} ? 'is-cancelled'">
+                <div class="d-flex justify-content-between align-items-center">
+                    <strong th:text="|${#temporals.format(s.start, 'HH:mm')}–${#temporals.format(s.end, 'HH:mm')}|">18:00–19:00</strong>
+                    <span th:replace="~{fragments/components :: badge('type', ${s.type})}">HYROX</span>
+                </div>
+                <div class="small" th:text="${s.coachName}">Coach</div>
+                <div class="small text-muted" th:text="${s.room}">Room</div>
+                <div class="my-1"><div th:replace="~{fragments/components :: capacityBar(${s.bookedCount}, ${s.capacity})}">0/0</div></div>
+
+                <span th:if="${s.status.name() == 'CANCELLED'}" class="badge text-bg-secondary">Cancelled</span>
+
+                <div th:if="${c.state.name() == 'BOOKED'}">
+                    <span class="badge text-bg-success mb-1">You are booked</span>
+                    <form th:action="@{/my/bookings/{id}/cancel(id=${c.bookingId})}" method="post" class="m-0" th:data-confirm="${c.cancelQuestion}">
+                        <button type="submit" class="btn btn-sm btn-outline-danger">Cancel</button>
+                    </form>
+                </div>
+                <div th:if="${c.state.name() == 'WAITLISTED'}">
+                    <span class="badge text-bg-warning mb-1" th:text="|Waitlist #${c.waitlistPosition}|">Waitlist</span>
+                    <form th:action="@{/my/bookings/{id}/cancel(id=${c.bookingId})}" method="post" class="m-0" th:data-confirm="${c.cancelQuestion}">
+                        <button type="submit" class="btn btn-sm btn-outline-secondary">Leave waitlist</button>
+                    </form>
+                </div>
+                <form th:if="${c.state.name() == 'OPEN'}" th:action="@{/my/sessions/{id}/book(id=${s.id})}" method="post" class="m-0">
+                    <button type="submit" class="btn btn-sm btn-bm" th:disabled="${blockReason != null}"
+                            th:text="|Book (${s.spotsLeft} left)|">Book</button>
+                </form>
+                <form th:if="${c.state.name() == 'FULL'}" th:action="@{/my/sessions/{id}/book(id=${s.id})}" method="post" class="m-0">
+                    <button type="submit" class="btn btn-sm btn-outline-dark" th:disabled="${blockReason != null}">Full: join waitlist</button>
+                </form>
+            </article>
+        </section>
+    </div>
+</div>
+</body>
+</html>

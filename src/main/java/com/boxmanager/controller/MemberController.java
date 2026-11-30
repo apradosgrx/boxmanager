@@ -69,7 +69,7 @@ public class MemberController {
     }
 
     @GetMapping("/{id}/invoices")
-    @Operation(summary = "Invoices of a member (RECEPTIONIST, FINANCE)")
+    @Operation(summary = "Invoices of a member (RECEPTIONIST, FINANCE, or the client themself)")
     public List<InvoiceResponse> invoices(@ActingUser Long actorId, @PathVariable Long id) {
         Member member = memberService.get(actorId, id);
         LocalDate today = LocalDate.now(clock);

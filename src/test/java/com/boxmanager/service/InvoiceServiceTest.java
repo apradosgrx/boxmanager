@@ -5,8 +5,9 @@ import com.boxmanager.exception.InvoiceNotFoundException;
 import com.boxmanager.exception.UnauthorizedActionException;
 import com.boxmanager.model.Invoice;
 import com.boxmanager.model.Member;
+import com.boxmanager.model.Payment;
 import com.boxmanager.model.Role;
-import com.boxmanager.repository.AppUserRepository;
+import com.boxmanager.repository.PersonRepository;
 import com.boxmanager.repository.InvoiceRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -39,14 +40,16 @@ class InvoiceServiceTest {
 
     @Mock private InvoiceRepository invoices;
     @Mock private AuditService audit;
-    @Mock private AppUserRepository users;
+    @Mock private PersonRepository users;
+    @Mock private WaitlistService waitlist;
+    @Mock private NotificationSender notifier;
 
     private InvoiceService service;
     private final Member member = member("Luis", unlimited());
 
     @BeforeEach
     void setUp() {
-        service = new InvoiceService(invoices, audit, new AccessControl(users), Fixtures.clock());
+        service = new InvoiceService(invoices, audit, waitlist, notifier, new AccessControl(users), Fixtures.clock());
     }
 
     private Invoice invoice(String amount) {
@@ -100,7 +103,7 @@ class InvoiceServiceTest {
 
     @Test
     void createInvoice_usesNextCodeAndFourteenDayTermAndAudits() {
-        when(invoices.count()).thenReturn(4L);
+        when(invoices.findHighestCode()).thenReturn(Optional.of("INV-00004"));
         when(invoices.save(any(Invoice.class))).thenAnswer(invocation -> invocation.getArgument(0));
 
         Invoice created = service.createInvoice("receptionist", member, new BigDecimal("5.00"), "late cancellation");
@@ -143,5 +146,74 @@ class InvoiceServiceTest {
         when(invoices.findAllByOrderByIssueDateDesc()).thenReturn(List.of(invoice("5.00"), overdue));
 
         assertThat(service.list(actor, InvoiceFilter.OVERDUE)).containsExactly(overdue);
+    }
+
+    // ---------- a client pays their own invoice (simulated) ----------
+
+    private Long loggedInAs(Member client) {
+        when(users.findById(Fixtures.ACTOR_ID)).thenReturn(Optional.of(client));
+        return Fixtures.ACTOR_ID;
+    }
+
+    @Test
+    void payOwnInvoice_paysTheWholeOutstandingAmountAndAudits() {
+        Long actor = loggedInAs(member);
+        Invoice invoice = invoice("90.00");
+        when(invoices.findById(INVOICE_ID)).thenReturn(Optional.of(invoice));
+
+        Payment payment = service.payOwnInvoice(actor, INVOICE_ID);
+
+        assertThat(payment.getAmount()).isEqualByComparingTo("90.00");
+        assertThat(invoice.outstanding()).isEqualByComparingTo("0");
+        verify(audit).record(eq(member.getAuditName()), eq("PAYMENT_RECORDED"), eq("Invoice INV-00001"),
+                eq("outstanding 90.00"), contains("online demo payment"));
+        verify(waitlist).retryFor(member);
+    }
+
+    @Test
+    void payOwnInvoice_someoneElsesInvoice_throwsUnauthorized() {
+        Long actor = loggedInAs(Fixtures.member("Eva", unlimited())); // a different client
+        when(invoices.findById(INVOICE_ID)).thenReturn(Optional.of(invoice("90.00")));
+
+        assertThrows(UnauthorizedActionException.class, () -> service.payOwnInvoice(actor, INVOICE_ID));
+    }
+
+    @Test
+    void payOwnInvoice_alreadyPaid_throwsInvalidRequest() {
+        Long actor = loggedInAs(member);
+        Invoice paid = invoice("90.00");
+        paid.recordPayment(new BigDecimal("90.00"), TODAY);
+        when(invoices.findById(INVOICE_ID)).thenReturn(Optional.of(paid));
+
+        assertThrows(InvalidRequestException.class, () -> service.payOwnInvoice(actor, INVOICE_ID));
+    }
+
+    @Test
+    void payOwnInvoice_byStaff_throwsUnauthorized() {
+        Long actor = actingAs(users, Role.RECEPTIONIST);
+
+        assertThrows(UnauthorizedActionException.class, () -> service.payOwnInvoice(actor, INVOICE_ID));
+    }
+
+    // ---------- e-mails ----------
+
+    @Test
+    void createInvoice_emailsTheClient() {
+        when(invoices.findHighestCode()).thenReturn(Optional.of("INV-00004"));
+        when(invoices.save(any(Invoice.class))).thenAnswer(invocation -> invocation.getArgument(0));
+
+        service.createInvoice("receptionist", member, new BigDecimal("5.00"), "late cancellation");
+
+        verify(notifier).send(eq(member), eq(NotificationSender.CHANNEL_INVOICE_ISSUED), contains("INV-00005"));
+    }
+
+    @Test
+    void recordPayment_emailsTheClient() {
+        Long actor = actingAs(users, Role.FINANCE);
+        when(invoices.findById(INVOICE_ID)).thenReturn(Optional.of(invoice("90.00")));
+
+        service.recordPayment(actor, INVOICE_ID, new BigDecimal("40.00"));
+
+        verify(notifier).send(eq(member), eq(NotificationSender.CHANNEL_PAYMENT_RECEIVED), contains("40.00"));
     }
 }

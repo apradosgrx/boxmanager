@@ -1,5 +1,8 @@
 package com.boxmanager.service;
 
+import com.boxmanager.model.Membership;
+import com.boxmanager.model.Invoice;
+import com.boxmanager.exception.InvalidRequestException;
 import com.boxmanager.exception.MemberNotFoundException;
 import com.boxmanager.exception.UnauthorizedActionException;
 import com.boxmanager.model.Booking;
@@ -10,9 +13,10 @@ import com.boxmanager.model.NotificationLog;
 import com.boxmanager.model.Role;
 import com.boxmanager.model.SessionStatus;
 import com.boxmanager.model.Specialty;
-import com.boxmanager.repository.AppUserRepository;
+import com.boxmanager.repository.PersonRepository;
 import com.boxmanager.repository.BookingRepository;
 import com.boxmanager.repository.ClassSessionRepository;
+import com.boxmanager.repository.InvoiceRepository;
 import com.boxmanager.repository.MemberRepository;
 import com.boxmanager.repository.NotificationLogRepository;
 import org.junit.jupiter.api.Test;
@@ -24,6 +28,9 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import java.math.BigDecimal;
 import java.util.List;
 
+import static com.boxmanager.service.Fixtures.TODAY;
+import static org.mockito.Mockito.never;
+import static org.mockito.ArgumentMatchers.contains;
 import static com.boxmanager.service.Fixtures.NOW;
 import static com.boxmanager.service.Fixtures.actingAs;
 import static com.boxmanager.service.Fixtures.coach;
@@ -38,26 +45,29 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
+import java.util.Optional;
+import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 
 /** Tests for the smaller services: members, access, reminders, notifications and the dashboard. */
 @ExtendWith(MockitoExtension.class)
 class SupportServicesTest {
 
     @Mock private MemberRepository members;
-    @Mock private AppUserRepository users;
+    @Mock private PersonRepository users;
     @Mock private ClassSessionRepository sessions;
     @Mock private BookingRepository bookings;
     @Mock private NotificationLogRepository notificationLogs;
     @Mock private NotificationSender notifier;
+    @Mock private InvoiceRepository invoiceRepository;
     @Mock private InvoiceService invoiceService;
 
     @Test
     void register_assignsNextMemberCode() {
         Long actor = actingAs(users, Role.RECEPTIONIST);
-        when(members.count()).thenReturn(3L);
+        when(members.findHighestMemberCode()).thenReturn(Optional.of("MEM-0003"));
         when(members.save(any(Member.class))).thenAnswer(invocation -> invocation.getArgument(0));
 
-        Member member = new MemberService(members, new AccessControl(users))
+        Member member = new MemberService(members, users, new BCryptPasswordEncoder(4), org.mockito.Mockito.mock(NotificationSender.class), new AccessControl(users))
                 .register(actor, "Eva", "Park", "eva@boxmanager.test", "600111222");
 
         assertThat(member.getMemberCode()).isEqualTo("MEM-0004");
@@ -66,7 +76,7 @@ class SupportServicesTest {
     @Test
     void register_byFinance_throwsUnauthorized() {
         Long actor = actingAs(users, Role.FINANCE);
-        MemberService service = new MemberService(members, new AccessControl(users));
+        MemberService service = new MemberService(members, users, new BCryptPasswordEncoder(4), org.mockito.Mockito.mock(NotificationSender.class), new AccessControl(users));
 
         assertThrows(UnauthorizedActionException.class,
                 () -> service.register(actor, "Eva", "Park", "eva@boxmanager.test", null));
@@ -75,7 +85,7 @@ class SupportServicesTest {
     @Test
     void getMember_unknownId_throwsMemberNotFound() {
         Long actor = actingAs(users, Role.RECEPTIONIST);
-        MemberService service = new MemberService(members, new AccessControl(users));
+        MemberService service = new MemberService(members, users, new BCryptPasswordEncoder(4), org.mockito.Mockito.mock(NotificationSender.class), new AccessControl(users));
 
         assertThrows(MemberNotFoundException.class, () -> service.get(actor, 404L));
     }
@@ -100,7 +110,7 @@ class SupportServicesTest {
                 .thenReturn(List.of(Booking.confirmed(ana, session, NOW), Booking.confirmed(eva, session, NOW)));
         when(notificationLogs.existsByRecipientAndChannelAndMessage(eq(ana), eq(NotificationSender.CHANNEL_REMINDER), anyString()))
                 .thenReturn(true);
-        ReminderService service = new ReminderService(sessions, bookings, notificationLogs, notifier,
+        ReminderService service = new ReminderService(sessions, bookings, members, invoiceRepository, notificationLogs, notifier,
                 new AccessControl(users), Fixtures.clock());
 
         // Act
@@ -114,7 +124,7 @@ class SupportServicesTest {
     @Test
     void sendRemindersNow_byFinance_throwsUnauthorized() {
         Long actor = actingAs(users, Role.FINANCE);
-        ReminderService service = new ReminderService(sessions, bookings, notificationLogs, notifier,
+        ReminderService service = new ReminderService(sessions, bookings, members, invoiceRepository, notificationLogs, notifier,
                 new AccessControl(users), Fixtures.clock());
 
         assertThrows(UnauthorizedActionException.class, () -> service.sendRemindersNow(actor));
@@ -122,7 +132,7 @@ class SupportServicesTest {
 
     @Test
     void consoleNotificationSender_storesNotificationLogRow() {
-        ConsoleNotificationSender sender = new ConsoleNotificationSender(notificationLogs, Fixtures.clock());
+        ConsoleNotificationSender sender = new ConsoleNotificationSender(notificationLogs, new EmailOutbox(false, "unused", Fixtures.clock()), Fixtures.clock());
         Member eva = member("Eva", unlimited());
 
         sender.send(eva, NotificationSender.CHANNEL_WAITLIST_PROMOTION, "You got a spot");
@@ -155,5 +165,79 @@ class SupportServicesTest {
         assertThat(summary.todaySessions()).containsExactly(full);
         assertThat(summary.waitlistedMembers()).isEqualTo(2);
         assertThat(summary.outstandingTotal()).isEqualByComparingTo("65.00");
+    }
+
+    // ---------- more reminders and e-mails ----------
+
+    private ReminderService reminders() {
+        return new ReminderService(sessions, bookings, members, invoiceRepository, notificationLogs, notifier,
+                new AccessControl(users), Fixtures.clock());
+    }
+
+    @Test
+    void sendRemindersNow_skipsAMemberWhoSwitchedRemindersOff() {
+        Long actor = actingAs(users, Role.RECEPTIONIST);
+        ClassSession session = session(coach(Specialty.HYROX), NOW.plusHours(20), 10);
+        Member quiet = member("Quiet", unlimited());
+        quiet.setRemindersEnabled(false);
+        when(sessions.findByStatusAndStartBetween(eq(SessionStatus.SCHEDULED), any(), any())).thenReturn(List.of(session));
+        when(bookings.findBySessionAndStatus(session, BookingStatus.BOOKED))
+                .thenReturn(List.of(Booking.confirmed(quiet, session, NOW)));
+
+        assertThat(reminders().sendRemindersNow(actor)).isZero();
+        verify(notifier, never()).send(any(), anyString(), anyString());
+    }
+
+    @Test
+    void sendRemindersNow_warnsOnceWhenAPlanEndsWithinAWeek() {
+        Long actor = actingAs(users, Role.RECEPTIONIST);
+        Member eva = member("Eva", unlimited());
+        eva.setMembership(new Membership(unlimited(), TODAY.minusDays(27), TODAY.plusDays(3)));
+        Member far = member("Far", unlimited()); // plan ends in 15 days: no warning yet
+        when(members.findAll()).thenReturn(List.of(eva, far));
+
+        assertThat(reminders().sendRemindersNow(actor)).isEqualTo(1);
+
+        verify(notifier).send(eq(eva), eq(NotificationSender.CHANNEL_PLAN_EXPIRING), contains("Renew it"));
+        when(notificationLogs.existsByRecipientAndChannelAndMessage(eq(eva), eq(NotificationSender.CHANNEL_PLAN_EXPIRING),
+                anyString())).thenReturn(true);
+        assertThat(reminders().sendRemindersNow(actor)).isZero(); // already warned
+    }
+
+    @Test
+    void sendRemindersNow_mailsAnOverdueInvoiceOnce() {
+        Long actor = actingAs(users, Role.RECEPTIONIST);
+        Member sofia = member("Sofia", unlimited());
+        Invoice overdue = new Invoice("INV-00009", sofia, new BigDecimal("90.00"), TODAY.minusDays(30), TODAY.minusDays(16));
+        Invoice paid = new Invoice("INV-00010", sofia, new BigDecimal("20.00"), TODAY.minusDays(30), TODAY.minusDays(16));
+        paid.recordPayment(new BigDecimal("20.00"), TODAY.minusDays(20));
+        when(invoiceRepository.findAll()).thenReturn(List.of(overdue, paid));
+
+        assertThat(reminders().sendRemindersNow(actor)).isEqualTo(1);
+
+        verify(notifier).send(eq(sofia), eq(NotificationSender.CHANNEL_INVOICE_OVERDUE), contains("INV-00009"));
+    }
+
+    @Test
+    void signUp_sendsAWelcomeEmail() {
+        NotificationSender mail = org.mockito.Mockito.mock(NotificationSender.class);
+        when(members.save(any(Member.class))).thenAnswer(invocation -> invocation.getArgument(0));
+        MemberService service = new MemberService(members, users, new BCryptPasswordEncoder(4), mail, new AccessControl(users));
+
+        Member eva = service.signUp("Eva", "Park", "eva@boxmanager.test", null, "eva@boxmanager.test", "long-enough-1");
+
+        verify(mail).send(eq(eva), eq(NotificationSender.CHANNEL_WELCOME), contains("Welcome to BoxManager"));
+    }
+
+    @Test
+    void signUp_withShortPasswordOrEmailAlreadyRegistered_isRefused() {
+        MemberService service = new MemberService(members, users, new BCryptPasswordEncoder(4),
+                org.mockito.Mockito.mock(NotificationSender.class), new AccessControl(users));
+
+        assertThrows(InvalidRequestException.class,
+                () -> service.signUp("Eva", "Park", "eva@boxmanager.test", null, "eva@boxmanager.test", "short"));
+        when(users.existsByEmailIgnoreCase("taken@boxmanager.test")).thenReturn(true);
+        assertThrows(InvalidRequestException.class,
+                () -> service.signUp("Eva", "Park", "taken@boxmanager.test", null, "taken@boxmanager.test", "long-enough-1"));
     }
 }

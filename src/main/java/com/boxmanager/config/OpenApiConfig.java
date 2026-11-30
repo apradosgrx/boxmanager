@@ -35,8 +35,9 @@ public class OpenApiConfig {
                         .title("BoxManager API")
                         .version("1.0.0")
                         .description("HYROX and strength gym management. Identify the acting staff user with "
-                                + "HTTP Basic (username/password) or the " + ActingUserArgumentResolver.HEADER
-                                + " header (user id). See the README for one user per role."))
+                                + "HTTP Basic (username/password). The " + ActingUserArgumentResolver.HEADER
+                                + " header (user id) only works if boxmanager.api.allow-user-id-header=true. "
+                                + "See the README for one user per role."))
                 .components(new Components().addSecuritySchemes(BASIC_AUTH,
                         new SecurityScheme().type(SecurityScheme.Type.HTTP).scheme("basic")))
                 .addSecurityItem(new SecurityRequirement().addList(BASIC_AUTH));
@@ -51,7 +52,8 @@ public class OpenApiConfig {
                 operation.addParametersItem(new HeaderParameter()
                         .name(ActingUserArgumentResolver.HEADER)
                         .required(false)
-                        .description("Id of the acting staff user; not needed when you use HTTP Basic")
+                        .description("Id of the acting user. Only works when boxmanager.api.allow-user-id-header=true "
+                                + "(off by default); otherwise use HTTP Basic")
                         .schema(new IntegerSchema()));
             }
             return operation;
