@@ -12,8 +12,9 @@
             <div class="bm-eyebrow mb-1">Administration</div>
             <h1 class="h3 mb-1">People</h1>
             <p class="text-muted mb-0">
-                Change anybody's details with <strong>Edit</strong>. Delete clients who no longer use the gym.
-                Staff accounts, yours included, are protected and can never be deleted.
+                Change anybody's details with <strong>Edit</strong>, and give a staff member another role there.
+                Delete accounts that are no longer needed. Administrator accounts, yours included, are protected and can
+                never be deleted, so there is always someone left to fix things.
             </p>
         </div>
         <form th:action="@{/users/export}" method="post" class="m-0" title="Writes a readable copy of everything to data/boxmanager-export.json">
@@ -66,7 +67,19 @@
                                 <button type="button" class="btn btn-sm btn-outline-dark" data-bs-toggle="collapse"
                                         th:data-bs-target="|#edit-${u.id}|" aria-expanded="false"
                                         th:aria-controls="|edit-${u.id}|">Edit</button>
-                                <span class="bm-protected ms-2" title="Staff accounts cannot be deleted, so nobody can lock the gym out.">
+                                <a th:if="${u.role.name() == 'HYROX_COACH' or u.role.name() == 'STRENGTH_COACH'}"
+                                   th:href="@{/users/{id}/history(id=${u.id})}" class="btn btn-sm btn-outline-dark">History</a>
+                                <th:block th:if="${u.role.name() != 'SYS_ADMIN'}">
+                                    <form th:unless="${coachesWithHistory.contains(u.id)}" th:action="@{/users/{id}/delete(id=${u.id})}"
+                                          method="post" class="d-inline m-0"
+                                          th:data-confirm="|Delete the account of ${u.displayName} (${u.role.label})? This cannot be undone.|">
+                                        <button type="submit" class="btn btn-sm btn-outline-danger">Delete</button>
+                                    </form>
+                                    <button th:if="${coachesWithHistory.contains(u.id)}" type="button" class="btn btn-sm btn-outline-danger" disabled
+                                            title="This coach has classes in the schedule or recorded results. Those belong to the gym, so the account stays.">Delete</button>
+                                </th:block>
+                                <span th:if="${u.role.name() == 'SYS_ADMIN'}" class="bm-protected ms-2"
+                                      title="Administrator accounts cannot be deleted, so there is always someone left to fix things.">
                                     <svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true">
                                         <rect x="3" y="7" width="10" height="7" rx="1.2"/><path d="M5.2 7V5a2.8 2.8 0 0 1 5.6 0v2"/>
                                     </svg>
@@ -99,6 +112,25 @@
                                                 th:data-bs-target="|#edit-${u.id}|">Cancel</button>
                                     </div>
                                 </form>
+                                <hr class="my-3">
+                                <form th:if="${u.id != myId}" th:action="@{/users/{id}/role(id=${u.id})}" method="post"
+                                      class="row g-3 align-items-end m-0">
+                                    <div class="col-md-4">
+                                        <label class="form-label" th:for="|role-${u.id}|">Role</label>
+                                        <select th:id="|role-${u.id}|" name="role" class="form-select"
+                                                th:disabled="${coachesWithHistory.contains(u.id)}">
+                                            <option th:each="r : ${staffRoles}" th:value="${r.name()}" th:text="${r.label}"
+                                                    th:selected="${r == u.role}">Role</option>
+                                        </select>
+                                    </div>
+                                    <div class="col-md-8 d-flex flex-wrap gap-3 align-items-center">
+                                        <button type="submit" class="btn btn-sm btn-outline-dark"
+                                                th:disabled="${coachesWithHistory.contains(u.id)}">Change role</button>
+                                        <span class="small text-muted" th:if="${coachesWithHistory.contains(u.id)}">
+                                            This coach has classes in the schedule or recorded results, so they stay a coach.</span>
+                                    </div>
+                                </form>
+                                <p th:if="${u.id == myId}" class="small text-muted mb-0">You cannot change your own role.</p>
                             </td>
                         </tr>
                     </th:block>

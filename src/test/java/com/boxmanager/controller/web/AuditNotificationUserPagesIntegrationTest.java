@@ -179,17 +179,6 @@ class AuditNotificationUserPagesIntegrationTest {
     }
 
     @Test
-    @WithUserDetails("admin")
-    void deleteStaff_asAdmin_isRefusedAndTheAccountStays() throws Exception {
-        Person staff = newUser("temp.staff", Role.RECEPTIONIST);
-
-        mvc.perform(post("/users/{id}/delete", staff.getId()).with(csrf()))
-                .andExpect(status().isForbidden());
-
-        assertThat(users.findById(staff.getId())).isPresent();
-    }
-
-    @Test
     @WithUserDetails("finance")
     void users_asFinance_isForbidden() throws Exception {
         mvc.perform(get("/users")).andExpect(status().isForbidden());
@@ -228,19 +217,6 @@ class AuditNotificationUserPagesIntegrationTest {
 
     @Test
     @WithUserDetails("admin")
-    void users_staffRowsAreProtected_noDeleteButtonNotEvenForTheAdminHimself() throws Exception {
-        String page = mvc.perform(get("/users")).andReturn().getResponse().getContentAsString();
-
-        for (String staffUser : new String[]{"admin", "reception", "finance", "hyroxcoach", "strengthcoach"}) {
-            Long id = sampleUser(staffUser).getId();
-            assertThat(page).as("delete form of %s", staffUser).doesNotContain("/users/" + id + "/delete");
-        }
-        assertThat(page).contains("Protected");
-        assertThat(page).contains("/users/" + sampleUser("laura").getId() + "/delete"); // clients can be deleted
-    }
-
-    @Test
-    @WithUserDetails("admin")
     void users_aClientWhoOwesMoney_hasTheDeleteButtonDisabledAndTheAmountShown() throws Exception {
         String page = mvc.perform(get("/users")).andReturn().getResponse().getContentAsString();
 
@@ -270,5 +246,153 @@ class AuditNotificationUserPagesIntegrationTest {
         mvc.perform(post("/users/{id}/delete", admin.getId()).with(csrf())).andExpect(status().isForbidden());
 
         assertThat(users.findById(admin.getId())).isPresent();
+    }
+
+    // ---------- staff: delete, change role, coach history ----------
+
+    @Test
+    @WithUserDetails("admin")
+    void users_onlyAdministratorsAreProtected_otherStaffCanBeDeleted_coachesWithHistoryAreLocked() throws Exception {
+        String page = mvc.perform(get("/users")).andReturn().getResponse().getContentAsString();
+
+        assertThat(page).as("the admin has no delete form")
+                .doesNotContain("/users/" + sampleUser("admin").getId() + "/delete");
+        assertThat(page).contains("Protected");
+        for (String staffUser : new String[]{"reception", "finance"}) {
+            assertThat(page).as("delete form of %s", staffUser)
+                    .contains("/users/" + sampleUser(staffUser).getId() + "/delete");
+        }
+        // Ana and Marco have taught classes: no delete form, a disabled button explains why
+        assertThat(page).doesNotContain("/users/" + sampleUser("hyroxcoach").getId() + "/delete");
+        assertThat(page).contains("This coach has classes in the schedule or recorded results");
+    }
+
+    @Test
+    @WithUserDetails("admin")
+    void deleteStaff_asAdmin_removesTheAccountAndAudits() throws Exception {
+        Person staff = newUser("temp.staff.delete", Role.RECEPTIONIST);
+
+        mvc.perform(post("/users/{id}/delete", staff.getId()).with(csrf()))
+                .andExpect(redirectedUrl("/users"));
+
+        assertThat(users.findById(staff.getId())).isEmpty();
+        assertThat(audit.findAll()).anyMatch(e -> e.getAction().equals("STAFF_DELETED")
+                && e.getEntity().equals("User temp.staff.delete") && e.getUserName().equals("admin"));
+    }
+
+    @Test
+    @WithUserDetails("admin")
+    void deleteCoachWithHistory_isRefusedWithAMessage() throws Exception {
+        Person ana = sampleUser("hyroxcoach");
+
+        mvc.perform(post("/users/{id}/delete", ana.getId()).with(csrf()).header("Referer", "http://localhost/users"))
+                .andExpect(redirectedUrl("/users"))
+                .andExpect(flash().attribute("errorMessage", containsString("that history belongs to the gym")));
+
+        assertThat(users.findById(ana.getId())).isPresent();
+    }
+
+    @Test
+    @WithUserDetails("admin")
+    void changeRole_receptionistToFinance_changesTheRoleAndAudits() throws Exception {
+        Person temp = newUser("temp.role.change", Role.RECEPTIONIST);
+
+        mvc.perform(post("/users/{id}/role", temp.getId()).with(csrf()).param("role", "FINANCE"))
+                .andExpect(redirectedUrl("/users"))
+                .andExpect(flash().attribute("successMessage", containsString("is now Finance")));
+
+        Person changed = users.findById(temp.getId()).orElseThrow();
+        assertThat(changed.getRole()).isEqualTo(Role.FINANCE);
+        assertThat(changed.getUsername()).isEqualTo("temp.role.change"); // the login stays
+        assertThat(audit.findAll()).anyMatch(e -> e.getAction().equals("USER_ROLE_CHANGED")
+                && e.getEntity().equals("User temp.role.change") && "RECEPTIONIST".equals(e.getOldValue())
+                && "FINANCE".equals(e.getNewValue()) && e.getUserName().equals("admin"));
+    }
+
+    @Test
+    @WithUserDetails("admin")
+    void changeRole_toACoach_setsTheSpecialty_andBackToReception() throws Exception {
+        Person temp = newUser("temp.role.coach", Role.FINANCE);
+
+        mvc.perform(post("/users/{id}/role", temp.getId()).with(csrf()).param("role", "STRENGTH_COACH"))
+                .andExpect(redirectedUrl("/users"));
+        Person coach = users.findById(temp.getId()).orElseThrow();
+        assertThat(coach).isInstanceOf(com.boxmanager.model.Coach.class);
+        assertThat(((com.boxmanager.model.Coach) coach).getSpecialty()).isEqualTo(com.boxmanager.model.Specialty.STRENGTH);
+
+        mvc.perform(post("/users/{id}/role", temp.getId()).with(csrf()).param("role", "RECEPTIONIST"))
+                .andExpect(redirectedUrl("/users"));
+        assertThat(users.findById(temp.getId()).orElseThrow().getRole()).isEqualTo(Role.RECEPTIONIST);
+    }
+
+    @Test
+    @WithUserDetails("admin")
+    void changeRole_ownRole_aClient_orACoachWithHistory_isRefused() throws Exception {
+        mvc.perform(post("/users/{id}/role", sampleUser("admin").getId()).with(csrf()).param("role", "FINANCE")
+                        .header("Referer", "http://localhost/users"))
+                .andExpect(flash().attribute("errorMessage", containsString("You cannot change your own role")));
+        assertThat(users.findById(sampleUser("admin").getId()).orElseThrow().getRole()).isEqualTo(Role.SYS_ADMIN);
+
+        mvc.perform(post("/users/{id}/role", sampleUser("laura").getId()).with(csrf()).param("role", "FINANCE")
+                        .header("Referer", "http://localhost/users"))
+                .andExpect(flash().attribute("errorMessage", containsString("clients have no staff role")));
+
+        mvc.perform(post("/users/{id}/role", sampleUser("hyroxcoach").getId()).with(csrf()).param("role", "FINANCE")
+                        .header("Referer", "http://localhost/users"))
+                .andExpect(flash().attribute("errorMessage", containsString("stay a coach")));
+        assertThat(users.findById(sampleUser("hyroxcoach").getId()).orElseThrow().getRole()).isEqualTo(Role.HYROX_COACH);
+    }
+
+    @Test
+    @WithUserDetails("admin")
+    void coachHistoryPage_showsTheNumbersOfACoach() throws Exception {
+        Person ana = sampleUser("hyroxcoach");
+
+        mvc.perform(get("/users/{id}/history", ana.getId()))
+                .andExpect(status().isOk())
+                .andExpect(content().string(containsString("Ana Ruiz")))
+                .andExpect(content().string(containsString("Classes taught")))
+                .andExpect(content().string(containsString("Month by month")))
+                .andExpect(content().string(containsString("Latest classes")));
+        mvc.perform(get("/users")).andExpect(content().string(containsString("/users/" + ana.getId() + "/history")));
+    }
+
+    @Test
+    @WithUserDetails("admin")
+    void coachHistoryPage_forSomeoneWhoIsNotACoach_isRefused() throws Exception {
+        mvc.perform(get("/users/{id}/history", sampleUser("reception").getId())).andExpect(status().isBadRequest());
+    }
+
+    @Test
+    @WithUserDetails("finance")
+    void coachHistoryAndRoleChange_areForbiddenForFinance() throws Exception {
+        mvc.perform(get("/users/1/history")).andExpect(status().isForbidden());
+        mvc.perform(post("/users/1/role").with(csrf()).param("role", "FINANCE")).andExpect(status().isForbidden());
+    }
+
+    @Test
+    void changeRoleApi_andCoachHistoryApi_workForTheAdminAndNotForReception() throws Exception {
+        Person temp = newUser("temp.role.api", Role.FINANCE);
+        Long admin = sampleUser("admin").getId();
+        Long reception = sampleUser("reception").getId();
+
+        mvc.perform(put("/api/users/{id}/role", temp.getId()).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"role\":\"RECEPTIONIST\"}").header("X-User-Id", admin))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.role").value("RECEPTIONIST"));
+        mvc.perform(put("/api/users/{id}/role", temp.getId()).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"role\":\"FINANCE\"}").header("X-User-Id", reception))
+                .andExpect(status().isForbidden());
+        mvc.perform(put("/api/users/{id}/role", temp.getId()).contentType(MediaType.APPLICATION_JSON)
+                        .content("{}").header("X-User-Id", admin))
+                .andExpect(status().isBadRequest());
+
+        Long ana = sampleUser("hyroxcoach").getId();
+        mvc.perform(get("/api/users/{id}/coach-history", ana).header("X-User-Id", admin))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.coachName").value("Ana Ruiz"))
+                .andExpect(jsonPath("$.completedClasses").isNumber());
+        mvc.perform(get("/api/users/{id}/coach-history", ana).header("X-User-Id", reception))
+                .andExpect(status().isForbidden());
     }
 }

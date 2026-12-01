@@ -91,7 +91,7 @@ public abstract class Person {
         return false;
     }
 
-    /** May this person delete {@code target}? Only the admin, and only clients. */
+    /** May this person delete {@code target}? Only the admin, and never an administrator account. */
     public boolean canDelete(Person target) {
         return false;
     }

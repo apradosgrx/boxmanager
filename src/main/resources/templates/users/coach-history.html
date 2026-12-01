@@ -1,0 +1,109 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org"
+      th:replace="~{fragments/layout :: layout(~{::title}, ~{::content})}">
+<head>
+    <title>Coach history &middot; BoxManager</title>
+</head>
+<body>
+<div th:fragment="content">
+    <nav aria-label="breadcrumb">
+        <ol class="breadcrumb">
+            <li class="breadcrumb-item"><a th:href="@{/users}">People</a></li>
+            <li class="breadcrumb-item active" aria-current="page" th:text="${history.coachName}">Coach</li>
+        </ol>
+    </nav>
+
+    <div class="mb-4">
+        <div class="bm-eyebrow mb-1">Coach history</div>
+        <h1 class="h3 mb-1">
+            <span th:text="${history.coachName}">Ana Ruiz</span>
+            <span class="ms-2" th:replace="~{fragments/components :: badge('type', ${history.specialty})}">HYROX</span>
+        </h1>
+        <p class="text-muted mb-0">How this coach has been doing, worked out from the classes they taught.</p>
+    </div>
+
+    <div class="row g-3 mb-4">
+        <div class="col-6 col-lg-3">
+            <div class="card bm-stat h-100"><div class="card-body">
+                <div class="bm-stat-label">Classes taught</div>
+                <div class="bm-stat-value" th:text="${history.completedClasses}">0</div>
+                <div class="bm-stat-note" th:text="|${history.upcomingClasses} coming up|">0 coming up</div>
+            </div></div>
+        </div>
+        <div class="col-6 col-lg-3">
+            <div class="card bm-stat h-100"><div class="card-body">
+                <div class="bm-stat-label">People per class</div>
+                <div class="bm-stat-value" th:text="${#numbers.formatDecimal(history.averageAttended, 1, 1)}">0.0</div>
+                <div class="bm-stat-note">average who came</div>
+            </div></div>
+        </div>
+        <div class="col-6 col-lg-3">
+            <div class="card bm-stat h-100"><div class="card-body">
+                <div class="bm-stat-label">Classes full</div>
+                <div class="bm-stat-value" th:text="|${#numbers.formatDecimal(history.averageFillPercent, 1, 0)}%|">0%</div>
+                <div class="bm-stat-note" th:text="|${#numbers.formatDecimal(history.attendancePercent, 1, 0)}% of those booked came|">0% came</div>
+            </div></div>
+        </div>
+        <div class="col-6 col-lg-3">
+            <div class="card bm-stat h-100"><div class="card-body">
+                <div class="bm-stat-label">Results recorded</div>
+                <div class="bm-stat-value" th:text="${history.resultsRecorded}">0</div>
+                <div class="bm-stat-note" th:text="|${history.cancelledClasses} cancelled · ${history.unconfirmedClasses} not confirmed|">0 cancelled</div>
+            </div></div>
+        </div>
+    </div>
+
+    <div class="card mb-4">
+        <div class="card-header bm-card-header">Month by month</div>
+        <div th:if="${#lists.isEmpty(history.months)}" class="card-body text-muted">This coach has not taught a class yet.</div>
+        <div th:unless="${#lists.isEmpty(history.months)}" class="table-responsive">
+            <table class="table align-middle mb-0">
+                <thead>
+                <tr>
+                    <th scope="col">Month</th>
+                    <th scope="col" class="text-end">Classes</th>
+                    <th scope="col" class="text-end">People per class</th>
+                    <th scope="col" class="text-end">Classes full</th>
+                </tr>
+                </thead>
+                <tbody>
+                <tr th:each="m : ${history.months}">
+                    <td th:text="${#temporals.format(m.month, 'MMMM yyyy')}">December 2026</td>
+                    <td class="text-end" th:text="${m.classes}">0</td>
+                    <td class="text-end" th:text="${#numbers.formatDecimal(m.averageAttended, 1, 1)}">0.0</td>
+                    <td class="text-end" th:text="|${#numbers.formatDecimal(m.averageFillPercent, 1, 0)}%|">0%</td>
+                </tr>
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+    <div class="card">
+        <div class="card-header bm-card-header">Latest classes</div>
+        <div th:if="${#lists.isEmpty(history.recent)}" class="card-body text-muted">No classes yet.</div>
+        <div th:unless="${#lists.isEmpty(history.recent)}" class="table-responsive">
+            <table class="table align-middle mb-0">
+                <thead>
+                <tr>
+                    <th scope="col">When</th><th scope="col">Class</th><th scope="col">Room</th>
+                    <th scope="col" class="text-end">Came / booked</th><th scope="col">Status</th>
+                </tr>
+                </thead>
+                <tbody>
+                <tr th:each="r : ${history.recent}">
+                    <td class="text-nowrap" th:text="${#temporals.format(r.start, 'EEE d MMM yyyy, HH:mm')}">Mon 1 Jun 2026, 18:00</td>
+                    <td><span th:replace="~{fragments/components :: badge('type', ${r.type})}">HYROX</span></td>
+                    <td th:text="${r.room}">Room</td>
+                    <td class="text-end">
+                        <span th:if="${r.attendanceConfirmed}" th:text="|${r.attended} / ${r.booked}|">2 / 3</span>
+                        <span th:unless="${r.attendanceConfirmed}" class="text-muted">not confirmed</span>
+                    </td>
+                    <td><span th:replace="~{fragments/components :: badge('status', ${r.status})}">COMPLETED</span></td>
+                </tr>
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+</body>
+</html>

@@ -34,10 +34,13 @@ public class Admin extends Person {
         return true;
     }
 
-    /** An admin may delete clients ({@link Member}s) only; staff accounts are never deleted. */
+    /**
+     * An admin may delete clients and staff, but never an administrator account (their own included): if
+     * something went wrong with the security of the gym, there must always be an admin left to fix it.
+     */
     @Override
     public boolean canDelete(Person target) {
-        return target instanceof Member;
+        return !(target instanceof Admin);
     }
 
     /** e.g. "Sam Admin <sam@boxmanager.test> (admin)". */

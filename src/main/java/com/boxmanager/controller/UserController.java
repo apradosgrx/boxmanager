@@ -1,8 +1,11 @@
 package com.boxmanager.controller;
 
 import com.boxmanager.config.ActingUser;
+import com.boxmanager.dto.ChangeRoleRequest;
 import com.boxmanager.dto.UpdateUserRequest;
 import com.boxmanager.dto.UserResponse;
+import com.boxmanager.service.CoachHistory;
+import com.boxmanager.service.CoachHistoryService;
 import com.boxmanager.service.UserService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -25,9 +28,11 @@ import java.util.List;
 public class UserController {
 
     private final UserService userService;
+    private final CoachHistoryService coachHistoryService;
 
-    public UserController(UserService userService) {
+    public UserController(UserService userService, CoachHistoryService coachHistoryService) {
         this.userService = userService;
+        this.coachHistoryService = coachHistoryService;
     }
 
     @GetMapping
@@ -46,8 +51,22 @@ public class UserController {
 
     @DeleteMapping("/{id}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
-    @Operation(summary = "Delete a client (SYS_ADMIN; clients only, nothing owed); audited")
+    @Operation(summary = "Delete a client or a staff member (SYS_ADMIN; never an administrator; nothing owed; "
+            + "a coach with history stays); audited")
     public void delete(@ActingUser Long actorId, @PathVariable Long id) {
-        userService.deleteClient(actorId, id);
+        userService.deleteUser(actorId, id);
+    }
+
+    @PutMapping("/{id}/role")
+    @Operation(summary = "Give a staff member another role (SYS_ADMIN; not your own; a coach with history stays a coach); audited")
+    public UserResponse changeRole(@ActingUser Long actorId, @PathVariable Long id,
+                                   @Valid @RequestBody ChangeRoleRequest request) {
+        return UserResponse.from(userService.changeStaffRole(actorId, id, request.role()));
+    }
+
+    @GetMapping("/{id}/coach-history")
+    @Operation(summary = "How a coach has been doing: classes, attendance, fill rate, cancellations (SYS_ADMIN)")
+    public CoachHistory coachHistory(@ActingUser Long actorId, @PathVariable Long id) {
+        return coachHistoryService.historyOf(actorId, id);
     }
 }

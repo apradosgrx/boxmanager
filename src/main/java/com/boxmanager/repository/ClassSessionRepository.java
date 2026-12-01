@@ -28,6 +28,10 @@ public interface ClassSessionRepository extends JpaRepository<ClassSession, Long
 
     List<ClassSession> findByStartBetweenOrderByStartAsc(LocalDateTime from, LocalDateTime to);
 
+    List<ClassSession> findByCoachOrderByStartAsc(Coach coach);
+
+    boolean existsByCoach(Coach coach);
+
     List<ClassSession> findByCoachAndStartBetweenOrderByStartAsc(Coach coach, LocalDateTime from, LocalDateTime to);
 
     List<ClassSession> findByStatusAndStartBetween(SessionStatus status, LocalDateTime from, LocalDateTime to);

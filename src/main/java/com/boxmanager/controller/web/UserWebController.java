@@ -6,6 +6,7 @@ import com.boxmanager.dto.UpdateUserRequest;
 import com.boxmanager.dto.UserResponse;
 import com.boxmanager.model.Person;
 import com.boxmanager.model.Role;
+import com.boxmanager.service.CoachHistoryService;
 import com.boxmanager.service.DataExportService;
 import com.boxmanager.service.UserService;
 import jakarta.validation.Valid;
@@ -34,10 +35,13 @@ import java.util.List;
 public class UserWebController {
 
     private final UserService userService;
+    private final CoachHistoryService coachHistoryService;
     private final DataExportService export;
 
-    public UserWebController(UserService userService, DataExportService export) {
+    public UserWebController(UserService userService, CoachHistoryService coachHistoryService,
+                             DataExportService export) {
         this.userService = userService;
+        this.coachHistoryService = coachHistoryService;
         this.export = export;
     }
 
@@ -46,8 +50,9 @@ public class UserWebController {
             Role.STRENGTH_COACH, Role.FINANCE);
 
     /**
-     * Two groups, staff first and then clients, with one search box for both. Staff rows have no Delete button
-     * (a staff account, the administrator's own included, can never be deleted: nobody can lock the gym out).
+     * Two groups, staff first and then clients, with one search box for both. Staff can be edited, given another
+     * role and deleted, except administrator accounts (the admin's own included), which can never be deleted: there
+     * must always be an admin left if something goes wrong with security.
      */
     @GetMapping
     public String list(@ActingUser Long actorId, @AuthenticationPrincipal BoxManagerUserDetails me,
@@ -64,6 +69,8 @@ public class UserWebController {
         model.addAttribute("staffTotal", everybody.stream().filter(u -> u.role() != Role.CLIENT).count());
         model.addAttribute("clientsTotal", everybody.stream().filter(u -> u.role() == Role.CLIENT).count());
         model.addAttribute("owed", userService.outstandingByClient(actorId));
+        model.addAttribute("coachesWithHistory", userService.coachesWithHistory(actorId));
+        model.addAttribute("staffRoles", STAFF_ORDER);
         model.addAttribute("q", q == null ? "" : q.trim());
         model.addAttribute("myId", me.getId());
         return "users/list";
@@ -102,9 +109,26 @@ public class UserWebController {
 
     @PostMapping("/{id}/delete")
     public String delete(@ActingUser Long actorId, @PathVariable Long id, RedirectAttributes redirect) {
-        userService.deleteClient(actorId, id);
-        redirect.addFlashAttribute("successMessage", "The client was deleted. Their booked spots were offered "
-                + "to the waitlist.");
+        userService.deleteUser(actorId, id);
+        redirect.addFlashAttribute("successMessage", "The account was deleted. If it was a client, their booked "
+                + "spots were offered to the waitlist.");
         return "redirect:/users";
+    }
+
+    /** Gives a staff member another role (the select in the Edit panel of a staff row). */
+    @PostMapping("/{id}/role")
+    public String changeRole(@ActingUser Long actorId, @PathVariable Long id, @RequestParam Role role,
+                             RedirectAttributes redirect) {
+        Person person = userService.changeStaffRole(actorId, id, role);
+        redirect.addFlashAttribute("successMessage", person.getFullName() + " is now " + person.getRole().getLabel()
+                + ". If they are signed in, the new role fully applies at their next login.");
+        return "redirect:/users";
+    }
+
+    /** How a coach has been doing: classes taught, attendance, fill rate, cancellations. */
+    @GetMapping("/{id}/history")
+    public String coachHistory(@ActingUser Long actorId, @PathVariable Long id, Model model) {
+        model.addAttribute("history", coachHistoryService.historyOf(actorId, id));
+        return "users/coach-history";
     }
 }
