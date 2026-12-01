@@ -3,8 +3,10 @@
 Management system and client website for a HYROX and strength-training gym ("box"). Final project for
 **Computer Programming 2 (Java)**, IE University, Fall 2026.
 
-**Clients** sign up on the website, buy a plan, book and cancel classes, join waitlists, get an e-mail for
-everything that happens, add their classes to their own calendar and see their invoices and results.
+**Clients** sign up on the website (accepting the liability waiver and the data-protection notice), buy a plan that
+renews every month until they cancel it, book and cancel classes, join waitlists, get an e-mail for everything that
+happens, add their classes to their own calendar, see their invoices, results and personal bests, and can appear on
+the gym leaderboard.
 **Staff** run the gym: reception registers members, sells plans and runs the timetable; coaches take
 attendance and record HYROX race results and strength lifts; finance records payments and calculates coach
 pay; the administrator manages users. Each role only sees and does what it is allowed to.
@@ -63,17 +65,18 @@ BCrypt hashes (minimum 8 characters).
 
 | Role | Pages | Actions |
 |---|---|---|
-| **Client** | Home, Schedule, My bookings, My plan, My invoices, My results, My e-mails, My profile | Sign up; choose / renew a plan and pay its invoice (demo payment); freeze the plan; book a class, join a waitlist, cancel (the page warns about the late-cancellation fee); add classes to the calendar (`.ics`); read their e-mails; change name, phone, reminder choice and password; "Forgot your password?" on the login page |
-| **Receptionist** | Dashboard, Members, Schedule, Session detail, Notifications | Search and register members; sell, upgrade (prorated charge shown first), freeze and unfreeze plans; create and cancel sessions; **generate the next 4 weeks of the timetable**; book members, cancel bookings, see the waitlist; send reminders now |
+| **Client** | Home, Schedule, Bookings, Plan, Invoices, Results, Leaderboard, Profile (and Waiver, E-mails from there) | Sign up with the waiver; choose a plan and pay its invoice (demo payment); freeze or **cancel the membership** (it works until its end date and then stops; "Keep my membership" takes it back); book a class, join a waitlist, cancel (the page warns about the late-cancellation fee); add classes to the calendar (`.ics`); see **personal bests and PR marks**; choose to appear on the **leaderboard**; read their e-mails; change name, phone, reminder choice and password; "Forgot your password?" on the login page |
+| **Receptionist** | Dashboard, **Check-in**, Leaderboard, Members, Schedule, Session detail, Notifications | **Check clients in** on the day of the class (with warnings: plan ended or frozen, overdue invoice, waiver missing); record a **paper waiver**; search and register members; sell, upgrade (prorated charge shown first), freeze, unfreeze and cancel plans; create and cancel sessions; **generate the next 4 weeks of the timetable**; book members, cancel bookings, see the waitlist; send reminders now |
 | **HYROX coach** | Dashboard, Schedule, Session detail, Performance | Mark attended / no-show and confirm attendance for HYROX classes; read a member's records; add HYROX race results (8 runs + 8 stations) |
 | **Strength coach** | Dashboard, Schedule, Session detail, Performance | Same for STRENGTH classes; add strength lifts (shows the estimated one-rep max) |
 | **Finance** | Dashboard, Billing, Coach pay, Audit log | Filter invoices (open / overdue / paid), record payments, calculate coach pay with a per-class or per-attendee rule |
-| **System administrator** | Dashboard, Audit log, Notifications, Users | Read the audit log and notifications, edit users' details, delete clients (never staff, never someone who owes money), export the data |
+| **System administrator** | Dashboard, Audit log, Notifications, Leaderboard, Users | Read the audit log and notifications; edit anybody's details; **give a staff member another role**; **delete** clients (not if they owe money) and staff (not an administrator, and not a coach who has classes in the schedule or recorded results); see each **coach's history** (classes taught, attendance, how full, cancellations); export the data |
 
 A page a role may not use is not in its menu, and opening its URL shows the **403 page**. The services check
 the role again for every action, so the same rules apply to the REST API. **A client only ever sees their own
 data**: other clients, class lists with names, the gym's totals, the audit log and other people's invoices
-are refused by the services (and tested).
+are refused by the services (and tested). **Administrator accounts can never be deleted**, the admin's own
+included, and nobody can change their own role: there is always an administrator left to fix things.
 
 ---
 
@@ -86,6 +89,9 @@ specialty take the classes in turn. Only what is missing is added (it never dupl
 class in the past, and respects the coach and room rules), so running it again is safe.
 
 ## Sample data
+
+If you have a `data/` folder from an older version, delete it (or sign the waiver in each sample client's account):
+the clients created before the waiver existed have not accepted it, and the booking rule asks for it.
 
 Loaded the first time the application starts by `DataLoader` (all dates relative to that day):
 
@@ -106,7 +112,8 @@ All rules live in the **service layer** and are covered by unit tests.
 
 1. **Schedule** (`ScheduleService`): a session is rejected if the coach or the room already has an
    overlapping session, or if the coach's specialty does not match the class type.
-2. **Booking** (`BookingService`): the member needs a plan that has not ended (and that covers the class
+2. **Booking** (`BookingService`): the client must have accepted the current liability waiver (online at sign-up
+   or in their account, or on paper recorded by reception), and needs a plan that has not ended (and that covers the class
    date), class credits left, a plan that is not frozen and no overdue invoice. A full class puts the member
    on the waitlist (max 5). The last spot is safe when two people book at the same time (optimistic
    locking with `@Version`, retry once, then waitlist). Every booking, waitlisting and cancellation sends an
@@ -121,10 +128,19 @@ All rules live in the **service layer** and are covered by unit tests.
    a running plan, reception does a prorated upgrade: new monthly price × days left ÷ days in the month, rounded
    HALF_UP; €90 plan, 15 of 30 days left → €45.00). Buying creates an invoice; the client pays it on the website
    (a **demo payment**: no card is charged).
-6. **Coach pay** (`CoachPayService`, Strategy pattern `CoachPayRule`): only sessions that are COMPLETED
+6. **Renewal and cancellation** (`RenewalService`, `MembershipService.cancel`): a monthly plan that has ended renews by
+   itself (new month, all classes available, the price invoiced and due in 14 days, an e-mail), unless it was cancelled,
+   is frozen, or is a single class. Cancelling keeps the access until the end date and stops the renewal; it can be
+   taken back before that. Two days before an invoice is due, and when it is overdue, the client gets an e-mail; an
+   overdue invoice blocks booking. There is no card on file (payments are a demo), so the client pays on the website.
+7. **Check-in** (`BookingService.checkIn`): the front desk marks a booked client as arrived, only on the day of the
+   class, while it is scheduled and not over. The coach still confirms attendance in the class.
+8. **Leaderboard and personal bests** (`LeaderboardService`, `PersonalBests`): a client appears only if they chose to,
+   with one best result and only "first name + initial". Personal bests and "PR" marks are computed from their own records.
+9. **Coach pay** (`CoachPayService`, Strategy pattern `CoachPayRule`): only sessions that are COMPLETED
    with confirmed attendance are paid (per class, or per attendee: €3 × 12 = €36.00). The rate must be
    positive.
-7. **Access by role** (`AccessControl`, and the `can...` methods that each `Person` subclass overrides): e.g. a
+10. **Access by role** (`AccessControl`, and the `can...` methods that each `Person` subclass overrides): e.g. a
    strength coach cannot create HYROX records and vice versa; a receptionist cannot see performance records or
    use coach pay; a client sees only their own data.
 
@@ -138,11 +154,11 @@ Every new invoice, payment, plan upgrade, applied pay rule and user change is wr
 ./mvnw clean verify
 ```
 
-- **328 tests**, all passing: unit tests with Mockito for the services and the model, and integration and web
+- **436 tests**, all passing: unit tests with Mockito for the services and the model, and integration and web
   tests (`@SpringBootTest`, `@WebMvcTest`, a concurrent-booking test for the last spot, the full path of a new
   client, the client privacy rules, the e-mail files, the calendar file, the timetable generator, password
-  reset).
-- JaCoCo report: `target/site/jacoco/index.html`. Line coverage of the `service` package is **94 %**; the
+  reset, the waiver, check-in, renewal and cancellation, staff roles and deletion, coach history, the leaderboard).
+- JaCoCo report: `target/site/jacoco/index.html`. Line coverage of the `service` package is **above 90 %**; the
   build fails below 70 %.
 
 ---
@@ -163,7 +179,7 @@ controller.web  (HTML)        controller  (REST)       ← thin: read input, cal
 
 | Package | Contents |
 |---|---|
-| `model` | JPA entities and enums: `Person` → `Member`/`Coach`/`Receptionist`/`FinanceOfficer`/`Admin` (the role is the class), `MembershipPlan` → `MonthlyUnlimited`/`ClassPack`/`DropIn`, `ClassSession`, `Booking`, `Invoice`, `Payment`, `PerformanceRecord` → `HyroxRecord`/`StrengthRecord`, `CoachPayRule` → `PerClassRule`/`PerAttendeeRule`, `PasswordResetToken`, … |
+| `model` | JPA entities and enums (the waiver text version is in `Waiver`): `Person` → `Member`/`Coach`/`Receptionist`/`FinanceOfficer`/`Admin` (the role is the class), `MembershipPlan` → `MonthlyUnlimited`/`ClassPack`/`DropIn`, `ClassSession`, `Booking`, `Invoice`, `Payment`, `PerformanceRecord` → `HyroxRecord`/`StrengthRecord`, `CoachPayRule` → `PerClassRule`/`PerAttendeeRule`, `PasswordResetToken`, … |
 | `repository` | Spring Data JPA interfaces |
 | `service` | Business rules, role checks, audit, notifications, e-mail outbox, calendar file, timetable generator |
 | `controller` | REST API (`/api/**`) with DTOs and `@Valid` |

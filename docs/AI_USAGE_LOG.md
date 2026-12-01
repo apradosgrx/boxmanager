@@ -32,9 +32,9 @@ as long as its use is documented and the team can explain the result; this log i
 
 ## Numbers at the end of the project
 
-- 328 tests, all green (`mvn clean verify`): unit tests with Mockito for the services and the model, and integration/web tests.
+- 436 tests, all green (`mvn clean verify`): unit tests with Mockito for the services and the model, and integration/web tests.
   (Before the client platform: 238 tests, of which 131 unit tests.)
-- JaCoCo line coverage of the `service` package: 94 % (minimum 70 %).
+- JaCoCo line coverage of the `service` package: above 90 % (minimum 70 %).
 
 ## Per class
 
@@ -292,3 +292,29 @@ checked on the real JAR (sign up, buy, pay, book, read the e-mail file, restart 
 | `WaitlistService` | Moves people from the waitlist into free spots | `BookingServiceTest`, `SessionPageIntegrationTest` | |
 | Changes in `MembershipService`, `InvoiceService`, `BookingService`, `ReminderService`, `MemberService`, `DashboardService` | Client purchase and own payment, plan-date rules, e-mails, new reminders, client sign-up and profile, dashboard figures | The matching `...ServiceTest` classes | |
 | Templates `register`, `forgot-password`, `reset-password`, `my/*` | The new pages | Page tests above | |
+
+### Third round: features found by comparing with Wodify, Glofox and PushPress
+
+The team asked the AI to look at similar commercial gym software and add what a real gym needs. It searched the web (vendor
+pages and comparison sites, so the claims are self-reported), listed the gaps, and built: waiver and consent at sign-up,
+check-in at the front desk, automatic renewal, cancellation of the membership, personal bests and a leaderboard. In the same
+round the team asked for staff role changes, staff deletion and a history per coach.
+
+| Problem | How it was found | Fix |
+|---|---|---|
+| The team first asked that nobody could be deleted (not even the admin) and later asked to delete staff | Reading the two requests together | Staff can be deleted; administrator accounts never; stated in the documents so the team can decide |
+| Two tests changed shared data (a renewal test left a plan ended; a coach clash in check-in tests) | Failures that depended on test order | Own coach per test, own Spring context for the renewal and leaderboard tests, a reset before each test |
+| A cancel test tried to cancel a plan that "had ended" | The rule (nothing to cancel after the end date) rejected it | The test cancels first, then moves the dates |
+| The terms page was published under `/register/terms` | A 404 in the page test | A separate controller for `/terms` |
+| A leaderboard test required that the full last name appears nowhere | The page header shows the logged-in user's name | The test checks the board row only |
+| Role change needed to turn one class into another | Designing `changeStaffRole` | Native update of the discriminator column, with the persistence context cleared |
+
+| Class | What it does | Tests | Reviewed by |
+|---|---|---|---|
+| `Waiver`, `WaiverRequiredException`, `TermsWebController` | The waiver version and the rule that blocks booking without it | `BookingServiceTest`, `ClientRegistrationIntegrationTest` | |
+| `CheckInWebController`, `CheckInRow`, `CheckInSession` | The front desk's page for today's classes | `CheckInIntegrationTest`, `BookingServiceTest` | |
+| `RenewalService`, `RenewalRunner` | Automatic monthly renewal | `RenewalServiceTest`, `MembershipRenewalIntegrationTest` | |
+| `PersonalBests`, `LeaderboardService`, `LeaderboardController`, `LeaderboardWebController` | Bests, PR marks and the leaderboard | `PersonalBestsTest`, `LeaderboardServiceTest`, `LeaderboardIntegrationTest` | |
+| `CoachHistory`, `CoachHistoryService` | How each coach has been doing | `CoachHistoryTest`, `AuditNotificationUserPagesIntegrationTest` | |
+| Changes in `UserService`, `Admin`, `PersonRepository` | Role change and staff deletion with their safeguards | `UserServiceTest`, `AuditNotificationUserPagesIntegrationTest` | |
+| Changes in `Membership`, `MembershipService`, `ReminderService`, `Member`, `MemberService`, `BookingService` | Cancel and resume, due-soon reminder, waiver and leaderboard fields, check-in | The matching tests above | |

@@ -266,7 +266,7 @@ coach **or** room around a time, used by rule 1.
 | `NotificationService` | Lists the sent notifications |
 | `AuditService` | Writes and lists audit entries |
 | `DashboardService` / `DashboardSummary` | Members, today's sessions, active waitlists, outstanding total |
-| `UserService` | Admin: list users, edit a person's details, delete a client (never staff, never someone who owes money), audited |
+| `UserService` | Admin: list users, edit details, give a staff member another role, delete a client or a staff member (never an administrator, never a coach with history, never someone who owes money), audited |
 
 ### `exception`
 
@@ -325,7 +325,7 @@ service method, return a response DTO.
 
 ## 9. Testing
 
-- **328 tests**, all green with `mvn clean verify`.
+- **436 tests**, all green with `mvn clean verify`.
 - **131 unit tests** (the guide asks for at least 25): 71 on the services with **Mockito** (the repositories
   are mocks, so no database), 60 on the model classes. Names say what they prove, e.g.
   `bookClass_waitlistsMemberWhenSessionFull`, and each one follows **Arrange – Act – Assert**; errors are
@@ -336,7 +336,7 @@ service method, return a response DTO.
 - **Integration and web tests** (bonus in the guide; about 190): `@SpringBootTest` page tests with the real
   sample data, `@WebMvcTest` tests of the web layer with mocked services (login, one page per role, a
   receptionist gets 403 on coach pay), and the concurrent booking test.
-- **JaCoCo**: line coverage of the `service` package is 94 %; the build fails below 70 %.
+- **JaCoCo**: line coverage of the `service` package is above 90 %; the build fails below 70 %.
   Report: `target/site/jacoco/index.html`.
 
 ---
@@ -488,3 +488,34 @@ Likely questions: *Why is the client's e-mail the username?* (one less thing to 
 anyway). *Why is `X-User-Id` off?* (it identifies a user without a password). *Why does a client never see the
 class list with names?* (`BookingService.listForSession` needs `requireStaff`). *What if two people pay or book at
 once?* (booking: `@Version`; payment: the second one finds the invoice already paid and gets an error).
+
+---
+
+## 14. Features added after comparing with real gym software
+
+1. **Waiver and consent** (`Waiver`, `Member.signWaiver`, `BookingService.requireCanBook`): the client ticks two boxes at
+   sign-up (or accepts in their account, or reception records a paper copy). The member stores which version, when and how.
+   `Waiver.CURRENT_VERSION` changes when the text changes, so everybody signs again. Booking throws `WaiverRequiredException`.
+2. **Check-in** (`BookingService.checkIn`, `CheckInWebController`): only the receptionist, only on the day of the class, only
+   while it is scheduled and not over. `markAttended()` of `Booking` does the state change (BOOKED to ATTENDED).
+3. **Renewal** (`RenewalService`): a job (also run from a button and at startup) finds memberships that ended and are set to
+   renew, calls `Membership.renewFrom(today)` and invoices the price. A cancelled, frozen or single-class membership is skipped.
+   Running it twice is harmless: after renewing, the end date is a month away.
+4. **Cancellation** (`Membership.cancelAtPeriodEnd`, `MembershipService.cancel/resume`): it does not end the plan; it
+   only stops the renewal and records when and why. `isAutoRenew()` returns the stored value, or "the plan decides" when null
+   (`MembershipPlan.isRecurring()` is overridden by `DropIn` to say false: **overriding**).
+5. **Personal bests** (`PersonalBests`): one pass over the records sorted by date; a record is a PR when it beats the best
+   so far. **Leaderboard** (`LeaderboardService`): only clients with `showOnLeaderboard`, one line per client, "Laura G.".
+6. **Staff roles** (`UserService.changeStaffRole`): the role is the class, so changing it means changing the discriminator
+   column of the shared table. JPA cannot turn one entity class into another, so `PersonRepository.changeType` is a native
+   update (`@Modifying`, which also clears the persistence context). A coach who has taught or written results cannot change
+   role or be deleted (`existsByCoach`), so history is never orphaned. An admin can delete staff but never an administrator
+   (`Admin.canDelete`), and nobody changes their own role.
+7. **Coach history** (`CoachHistory.of`, `CoachHistoryService`): counts completed, cancelled, upcoming and unconfirmed
+   classes; averages people who came (only over confirmed classes), how full (booked / capacity) and attendance %; groups by
+   `YearMonth`. It is a pure static method, so `CoachHistoryTest` needs no database.
+
+Likely questions: *Why can the admin not delete an administrator?* (if the security of the gym fails there must always be an
+admin left; the team first asked that nobody could be deleted and later asked to delete staff, so only admins are protected).
+*Why can a coach with classes not be deleted?* (the classes, attendance and results point to the coach; deleting would erase
+history). *Why a native query?* (a role is a class; Hibernate cannot change the class of an existing row).

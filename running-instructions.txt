@@ -52,11 +52,18 @@ BOXMANAGER - RUNNING INSTRUCTIONS
                                    (.ics) file of each booking. Open the folder to read what a client gets.
 
 7. TRY THE CLIENT PATH (about 2 minutes)
-   a) Open http://localhost:8080/register, create an account (you are logged in at once).
+   a) Open http://localhost:8080/register, tick the waiver and data boxes, create an account (you are logged in at once).
    b) My plan -> Choose a plan -> My invoices -> Pay now (demo payment: no card is charged).
    c) Schedule -> Book a class. Look in data/outbox/ for the confirmation e-mail and its .ics file.
    d) My bookings -> Calendar (downloads the .ics), or Cancel.
    e) Log out, click "Forgot your password?" and look in data/outbox/ for the reset link.
+   f) Plan -> Cancel membership (it works until its end date), then "Keep my membership" to take it back.
+   g) Profile -> tick "Show my best results on the gym leaderboard"; the Leaderboard and Results pages show bests.
+
+   FRONT DESK AND ADMIN
+   - reception / reception123: Check-in page (today's classes, "Check in" button), Members (record a paper waiver).
+   - admin / admin123: People page (edit, change a staff member's role, delete, coach "History").
+     Administrator accounts can never be deleted. If you have an older "data" folder, delete it first.
 
 8. RUN THE TESTS
    ./mvnw clean verify      (Windows: mvnw.cmd clean verify)

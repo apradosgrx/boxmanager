@@ -124,3 +124,11 @@ Y que el gimnasio pueda operar de verdad: horario diario con varias clases, reno
 - Decisiones que se apartan del plan: renovación automática de facturas NO implementada (el cliente renueva desde "My plan" y recibe
   un aviso una semana antes); check-in de recepción NO implementado (la asistencia la sigue tomando el entrenador, regla 7);
   el pago del cliente es una simulación.
+
+## Fase 9 — después de comparar con Wodify, Glofox y PushPress (2026-12-01)
+Hecho: renuncia y consentimiento de datos al registrarse; check-in en recepción; renovación automática con aviso de
+factura próxima y vencida; baja de la membresía (mantiene el acceso hasta el final); récords personales, marcas PR y
+clasificación de HYROX y fuerza (solo quien lo elige). Pedido por el equipo en el mismo turno: el administrador cambia el
+rol del personal, elimina personal (nunca un administrador, ni un entrenador con historial) y ve el historial de cada
+entrenador. 436 tests en verde. No hecho: cobro con tarjeta real y reintentos de pago (fuera del temario), captación de
+contactos y clase de prueba, informes de retención, comunicados masivos.
