@@ -14,6 +14,9 @@ import java.util.Set;
 public enum WebPage {
 
     DASHBOARD("/dashboard", "Dashboard", true, Role.values()),
+    CHECKIN("/checkin", "Check-in", true, Role.RECEPTIONIST),
+    LEADERBOARD("/leaderboard", "Leaderboard", true, Role.CLIENT, Role.RECEPTIONIST, Role.HYROX_COACH,
+            Role.STRENGTH_COACH, Role.SYS_ADMIN),
     MEMBERS("/members", "Members", true, Role.RECEPTIONIST),
     // Must stay before SCHEDULE: the more specific URL rule has to be registered first.
     SCHEDULE_NEW("/schedule/new", "New session", false, Role.RECEPTIONIST),
@@ -35,8 +38,9 @@ public enum WebPage {
     MY_PLAN("/my/plan", "Plan", true, Role.CLIENT),
     MY_INVOICES("/my/invoices", "Invoices", true, Role.CLIENT),
     MY_RESULTS("/my/results", "Results", true, Role.CLIENT),
-    MY_EMAILS("/my/emails", "E-mails", true, Role.CLIENT),
-    MY_PROFILE("/my/profile", "Profile", true, Role.CLIENT);
+    MY_EMAILS("/my/emails", "E-mails", false, Role.CLIENT), // linked from the profile page
+    MY_PROFILE("/my/profile", "Profile", true, Role.CLIENT),
+    MY_WAIVER("/my/waiver", "Waiver", false, Role.CLIENT);
 
     private final String path;
     private final String label;

@@ -33,6 +33,7 @@ public class ReminderService {
 
     private static final Logger log = LoggerFactory.getLogger(ReminderService.class);
     private static final int PLAN_WARNING_DAYS = 7;
+    private static final int DUE_SOON_DAYS = 2;
 
     private final ClassSessionRepository sessions;
     private final BookingRepository bookings;
@@ -103,6 +104,13 @@ public class ReminderService {
             }
         }
         for (Invoice invoice : invoices.findAll()) {
+            if (!invoice.isOverdue(today) && invoice.outstanding().signum() > 0
+                    && !invoice.getDueDate().isAfter(today.plusDays(DUE_SOON_DAYS))
+                    && sendOnce(invoice.getMember(), NotificationSender.CHANNEL_INVOICE_DUE_SOON, "Invoice "
+                    + invoice.getCode() + " (" + invoice.outstanding() + " EUR outstanding) is due on "
+                    + invoice.getDueDate() + ". Pay it in \"My invoices\" so you can keep booking classes.")) {
+                sent++;
+            }
             if (invoice.isOverdue(today) && sendOnce(invoice.getMember(), NotificationSender.CHANNEL_INVOICE_OVERDUE,
                     "Invoice " + invoice.getCode() + " (" + invoice.outstanding() + " EUR outstanding) was due on "
                             + invoice.getDueDate() + ". Until it is paid you cannot book new classes. Pay it in "

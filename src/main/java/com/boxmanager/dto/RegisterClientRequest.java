@@ -14,7 +14,9 @@ public record RegisterClientRequest(
         @NotBlank @Pattern(regexp = EmailRules.PATTERN, message = EmailRules.MESSAGE) @Size(max = 120) String email,
         @Pattern(regexp = "^$|^[+0-9 ]{6,20}$", message = "must be 6-20 digits, spaces or +") String phone,
         @ValidPassword String password,
-        @NotBlank String confirmPassword) {
+        @NotBlank String confirmPassword,
+        Boolean acceptWaiver,
+        Boolean acceptPrivacy) {
 
     public RegisterClientRequest {
         firstName = EmailRules.strip(firstName);

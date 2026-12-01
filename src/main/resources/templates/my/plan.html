@@ -8,7 +8,10 @@
 <div th:fragment="content">
     <h1 class="h3 mb-3">My plan</h1>
 
-    <div th:if="${blockReason}" class="alert alert-warning" role="alert" th:text="${blockReason}">Reason</div>
+    <div th:if="${blockReason}" class="alert alert-warning d-flex flex-wrap justify-content-between align-items-center gap-2" role="alert">
+        <span th:text="${blockReason}">Reason</span>
+        <a th:if="${blockLink != '/my/plan'}" th:href="@{${blockLink}}" class="btn btn-sm btn-dark" th:text="${blockLabel}">Sign the waiver</a>
+    </div>
 
     <div class="card mb-4">
         <div class="card-header bm-card-header">Current plan</div>
@@ -37,6 +40,37 @@
                 <form th:if="${membership.frozen}" th:action="@{/my/plan/unfreeze}" method="post" class="d-inline">
                     <button type="submit" class="btn btn-sm btn-bm">Unfreeze my plan</button>
                 </form>
+            </div>
+
+            <!-- Renewal: monthly plans renew by themselves until the client cancels -->
+            <div th:if="${!expired and membership.plan.credits != 1}" class="mt-4 pt-3 border-top">
+                <div th:if="${membership.cancelled}">
+                    <p class="mb-2">
+                        <span class="badge text-bg-warning me-1">Cancelled</span>
+                        You can keep booking until <strong th:text="${#temporals.format(membership.endDate, 'd MMM yyyy')}">date</strong>.
+                        Nothing more will be charged.
+                    </p>
+                    <form th:action="@{/my/plan/resume}" method="post" class="m-0">
+                        <button type="submit" class="btn btn-sm btn-bm">Keep my membership</button>
+                    </form>
+                </div>
+                <div th:if="${!membership.cancelled and membership.autoRenew}">
+                    <p class="mb-2 text-muted small">
+                        This plan renews by itself on
+                        <strong th:text="${#temporals.format(membership.endDate.plusDays(1), 'd MMM yyyy')}">date</strong>
+                        (<span th:text="|€ ${#numbers.formatDecimal(membership.plan.monthlyPrice, 1, 'COMMA', 2, 'POINT')}|">€ 90.00</span>),
+                        and you pay the invoice here. You can cancel any time: you keep your classes until that date.
+                    </p>
+                    <form th:action="@{/my/plan/cancel}" method="post" class="d-flex flex-wrap gap-2 align-items-center m-0"
+                          data-confirm="Cancel your membership? It works until the end date and then stops.">
+                        <label class="visually-hidden" for="cancelReason">Why are you leaving?</label>
+                        <select id="cancelReason" name="reason" class="form-select form-select-sm w-auto">
+                            <option value="">Why are you leaving? (optional)</option>
+                            <option th:each="r : ${cancelReasons}" th:value="${r}" th:text="${r}">Reason</option>
+                        </select>
+                        <button type="submit" class="btn btn-sm btn-outline-danger">Cancel membership</button>
+                    </form>
+                </div>
             </div>
         </div>
     </div>

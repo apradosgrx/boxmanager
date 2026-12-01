@@ -67,6 +67,15 @@ public class MemberWebController {
         return "redirect:/members/" + member.getId();
     }
 
+    /** The client signed the waiver on paper at the front desk: the receptionist records it. */
+    @PostMapping("/{id}/waiver")
+    public String paperWaiver(@ActingUser Long actorId, @PathVariable Long id, RedirectAttributes redirect) {
+        Member member = memberService.recordPaperWaiver(actorId, id);
+        redirect.addFlashAttribute("successMessage", "Paper waiver recorded for " + member.getFullName()
+                + ". They can book classes now.");
+        return "redirect:/members/" + id;
+    }
+
     @GetMapping("/{id}")
     public String detail(@ActingUser Long actorId, @PathVariable Long id, Model model) {
         Member member = memberService.get(actorId, id);

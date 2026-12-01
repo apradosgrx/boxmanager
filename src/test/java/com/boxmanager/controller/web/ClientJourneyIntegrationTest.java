@@ -50,7 +50,8 @@ class ClientJourneyIntegrationTest {
         // 1. sign up: logged in at once, session kept
         MockHttpSession session = (MockHttpSession) mvc.perform(post("/register").with(csrf())
                         .param("firstName", "Journey").param("lastName", "Client").param("email", "journey.client@test.example")
-                        .param("phone", "").param("password", "journey-pass-1").param("confirmPassword", "journey-pass-1"))
+                        .param("phone", "").param("password", "journey-pass-1").param("confirmPassword", "journey-pass-1")
+                        .param("acceptWaiver", "true").param("acceptPrivacy", "true"))
                 .andExpect(redirectedUrl("/dashboard"))
                 .andReturn().getRequest().getSession(false);
         Member me = members.findAll().stream().filter(m -> m.getEmail().equals("journey.client@test.example"))

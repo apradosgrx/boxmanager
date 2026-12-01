@@ -159,7 +159,7 @@ class WebPagesWebMvcTest {
     @Test
     void dashboard_asReceptionist_showsTheNumbersAndMembersMenu() throws Exception {
         when(dashboardService.summary(1L)).thenReturn(
-                new DashboardSummary(4, List.of(), 1, 2, new BigDecimal("125.00"), new BigDecimal("300.00"), 1, 2));
+                new DashboardSummary(4, List.of(), 1, 2, new BigDecimal("125.00"), new BigDecimal("300.00"), 1, 2, 3));
 
         mvc.perform(get("/dashboard").with(user(RECEPTION)))
                 .andExpect(status().isOk())

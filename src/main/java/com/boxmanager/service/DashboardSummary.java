@@ -12,5 +12,5 @@ import java.util.List;
  */
 public record DashboardSummary(long memberCount, List<ClassSession> todaySessions, long activeWaitlists,
                                long waitlistedMembers, BigDecimal outstandingTotal, BigDecimal paidThisMonth,
-                               long overdueInvoices, long plansEndingSoon) {
+                               long overdueInvoices, long plansEndingSoon, long cancellingMembers) {
 }

@@ -18,6 +18,9 @@ public interface NotificationSender {
     String CHANNEL_PAYMENT_RECEIVED = "PAYMENT_RECEIVED";
     String CHANNEL_PLAN_EXPIRING = "PLAN_EXPIRING";
     String CHANNEL_PASSWORD_RESET = "PASSWORD_RESET";
+    String CHANNEL_MEMBERSHIP_CANCELLED = "MEMBERSHIP_CANCELLED";
+    String CHANNEL_PLAN_RENEWED = "PLAN_RENEWED";
+    String CHANNEL_INVOICE_DUE_SOON = "INVOICE_DUE_SOON";
 
     void send(Member recipient, String channel, String message);
 

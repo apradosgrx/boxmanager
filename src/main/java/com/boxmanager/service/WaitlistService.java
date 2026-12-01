@@ -101,7 +101,8 @@ public class WaitlistService {
     /** True when the member could take a spot now: plan with credits, not frozen, no overdue invoice. */
     @Transactional(readOnly = true)
     public boolean canBook(Member member) {
-        return member.canBookClasses()
+        return member.hasSignedCurrentWaiver()
+                && member.canBookClasses()
                 && !member.getMembership().isExpiredOn(LocalDate.now(clock))
                 && !Invoice.anyOverdue(invoices.findByMemberOrderByIssueDateDesc(member), LocalDate.now(clock));
     }

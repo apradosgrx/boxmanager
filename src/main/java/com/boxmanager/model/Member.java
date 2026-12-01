@@ -8,6 +8,7 @@ import jakarta.persistence.JoinColumn;
 import jakarta.persistence.OneToOne;
 
 import java.math.BigDecimal;
+import java.time.LocalDateTime;
 import java.util.Objects;
 
 /**
@@ -29,6 +30,24 @@ public class Member extends Person {
     /** Null (the default for old rows) means "yes". Nullable only because staff rows share the table. */
     @Column
     private Boolean remindersEnabled;
+
+    /** Null means "no": the client appears on the gym leaderboard only if they chose to. */
+    @Column
+    private Boolean showOnLeaderboard;
+
+    /** The version of the liability waiver the client accepted (see {@link Waiver}); null = never accepted. */
+    @Column(length = 20)
+    private String waiverVersion;
+
+    @Column
+    private LocalDateTime waiverSignedAt;
+
+    /** How it was signed: online, or on paper at the front desk. */
+    @Column(length = 60)
+    private String waiverChannel;
+
+    @Column
+    private LocalDateTime privacyConsentAt;
 
     @OneToOne(cascade = CascadeType.ALL, orphanRemoval = true)
     @JoinColumn(name = "membership_id")
@@ -110,6 +129,41 @@ public class Member extends Person {
 
     public void setRemindersEnabled(boolean remindersEnabled) {
         this.remindersEnabled = remindersEnabled;
+    }
+
+    public boolean isShownOnLeaderboard() {
+        return showOnLeaderboard != null && showOnLeaderboard;
+    }
+
+    public void setShowOnLeaderboard(boolean showOnLeaderboard) {
+        this.showOnLeaderboard = showOnLeaderboard;
+    }
+
+    /** Records that the client accepted the current waiver (and, when asked, the data-protection notice). */
+    public void signWaiver(LocalDateTime when, String channel, boolean privacyAccepted) {
+        this.waiverVersion = Waiver.CURRENT_VERSION;
+        this.waiverSignedAt = Objects.requireNonNull(when, "when is required");
+        this.waiverChannel = Objects.requireNonNull(channel, "channel is required");
+        if (privacyAccepted) {
+            this.privacyConsentAt = when;
+        }
+    }
+
+    /** True when the client accepted the waiver as it reads today; an older version no longer counts. */
+    public boolean hasSignedCurrentWaiver() {
+        return waiverSignedAt != null && Waiver.CURRENT_VERSION.equals(waiverVersion);
+    }
+
+    public LocalDateTime getWaiverSignedAt() {
+        return waiverSignedAt;
+    }
+
+    public String getWaiverChannel() {
+        return waiverChannel;
+    }
+
+    public LocalDateTime getPrivacyConsentAt() {
+        return privacyConsentAt;
     }
 
     public BigDecimal getBalance() {

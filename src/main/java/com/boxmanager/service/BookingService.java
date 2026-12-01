@@ -8,6 +8,7 @@ import com.boxmanager.exception.SessionConflictException;
 import com.boxmanager.exception.SessionFullException;
 import com.boxmanager.exception.SessionNotFoundException;
 import com.boxmanager.exception.UnauthorizedActionException;
+import com.boxmanager.exception.WaiverRequiredException;
 import com.boxmanager.model.Booking;
 import com.boxmanager.model.BookingStatus;
 import com.boxmanager.model.ClassSession;
@@ -163,6 +164,10 @@ public class BookingService {
     }
 
     private void requireCanBook(Member member, ClassSession session) {
+        if (!member.hasSignedCurrentWaiver()) {
+            throw new WaiverRequiredException(member.getFullName() + " has not accepted the liability waiver yet. "
+                    + "It must be accepted before the first class (in the client's account, or on paper at the front desk)");
+        }
         Membership membership = member.getMembership();
         if (membership == null) {
             throw new QuotaExceededException(member.getFullName() + " has no membership");
@@ -264,6 +269,33 @@ public class BookingService {
             }
             waitlist.fillOpenSpots(session);
         }
+    }
+
+    /**
+     * The front desk checks a client in when they arrive: the booking becomes ATTENDED. Only on the day of the
+     * class, only while it is still scheduled and not over. (A coach can still mark attendance in the class.)
+     */
+    @Transactional
+    public Booking checkIn(Long actorId, Long bookingId) {
+        access.require(actorId, Role.RECEPTIONIST);
+        Booking booking = findBooking(bookingId);
+        ClassSession session = booking.getSession();
+        LocalDateTime now = LocalDateTime.now(clock);
+        if (session.getStatus() != SessionStatus.SCHEDULED) {
+            throw new SessionConflictException("Check-in is only possible for a scheduled class");
+        }
+        if (!session.getStart().toLocalDate().equals(now.toLocalDate())) {
+            throw new SessionConflictException("Check-in opens on the day of the class (" + session.getStart().toLocalDate() + ")");
+        }
+        if (now.isAfter(session.getEnd())) {
+            throw new SessionConflictException("The class is already over");
+        }
+        try {
+            booking.markAttended();
+        } catch (IllegalStateException e) {
+            throw new SessionConflictException("Only booked members can be checked in");
+        }
+        return booking;
     }
 
     @Transactional

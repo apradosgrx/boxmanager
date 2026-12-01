@@ -10,6 +10,7 @@ import jakarta.persistence.Table;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.time.temporal.ChronoUnit;
 import java.util.Objects;
 
@@ -36,6 +37,17 @@ public class Membership {
 
     @Column(nullable = false)
     private boolean frozen;
+
+    /** Null means "the plan decides": monthly plans renew, a single class does not. */
+    @Column
+    private Boolean autoRenew;
+
+    /** When the client (or the front desk) cancelled; the plan then runs to its end date and does not renew. */
+    @Column
+    private LocalDateTime cancelledAt;
+
+    @Column(length = 200)
+    private String cancelReason;
 
     protected Membership() {
         // required by JPA
@@ -100,6 +112,38 @@ public class Membership {
         }
     }
 
+    /** Does this membership renew by itself when it ends? */
+    public boolean isAutoRenew() {
+        return autoRenew != null ? autoRenew : plan.isRecurring();
+    }
+
+    public boolean isCancelled() {
+        return cancelledAt != null;
+    }
+
+    /** The plan keeps working until its end date and then stops: it will not renew. */
+    public void cancelAtPeriodEnd(LocalDateTime when, String reason) {
+        this.autoRenew = false;
+        this.cancelledAt = Objects.requireNonNull(when, "when is required");
+        String text = reason == null ? "" : reason.strip();
+        this.cancelReason = text.isEmpty() ? null : text.substring(0, Math.min(text.length(), 200));
+    }
+
+    /** Takes the cancellation back: the plan renews again. */
+    public void resumeRenewal() {
+        this.autoRenew = null;
+        this.cancelledAt = null;
+        this.cancelReason = null;
+    }
+
+    /** Starts a new month on the same plan: new dates and all the classes available again. */
+    public void renewFrom(LocalDate start) {
+        Objects.requireNonNull(start, "start is required");
+        this.startDate = start;
+        this.endDate = start.plusMonths(1).minusDays(1);
+        this.classesUsed = 0;
+    }
+
     /** Pauses the membership: no new bookings until it is unfrozen. Freezing twice changes nothing. */
     public void freeze() {
         this.frozen = true;
@@ -128,6 +172,14 @@ public class Membership {
 
     public int getClassesUsed() {
         return classesUsed;
+    }
+
+    public LocalDateTime getCancelledAt() {
+        return cancelledAt;
+    }
+
+    public String getCancelReason() {
+        return cancelReason;
     }
 
     public boolean isFrozen() {

@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org" xmlns:sec="http://www.thymeleaf.org/extras/spring-security"
+      th:replace="~{fragments/layout :: layout(~{::title}, ~{::content})}">
+<head>
+    <title>Leaderboard &middot; BoxManager</title>
+</head>
+<body>
+<div th:fragment="content">
+    <div class="mb-4">
+        <div class="bm-eyebrow mb-1">The box</div>
+        <h1 class="h3 mb-1">Leaderboard</h1>
+        <p class="text-muted mb-0">Best results of the clients who chose to appear. You can switch it on in
+            <span sec:authorize="hasRole('CLIENT')"><a th:href="@{/my/profile}">your profile</a>.</span>
+            <span sec:authorize="!hasRole('CLIENT')">their profile.</span></p>
+    </div>
+
+    <ul class="nav nav-pills mb-3">
+        <li class="nav-item"><a class="nav-link bm-pill" th:classappend="${lift == null} ? 'active'" th:href="@{/leaderboard}">HYROX</a></li>
+        <li class="nav-item" th:each="l : ${lifts}">
+            <a class="nav-link bm-pill" th:classappend="${l == lift} ? 'active'" th:href="@{/leaderboard(lift=${l})}" th:text="${l}">Back Squat</a>
+        </li>
+    </ul>
+
+    <div class="card" th:if="${lift == null}">
+        <div class="bm-card-header">HYROX · fastest total time</div>
+        <div th:if="${#lists.isEmpty(hyrox)}" class="card-body text-muted">Nobody is on the HYROX board yet.</div>
+        <div th:unless="${#lists.isEmpty(hyrox)}" class="table-responsive">
+            <table class="table align-middle mb-0">
+                <thead><tr><th scope="col">#</th><th scope="col">Name</th><th scope="col" class="text-end">Time</th><th scope="col" class="text-end">Date</th></tr></thead>
+                <tbody>
+                <tr th:each="e : ${hyrox}" th:classappend="${e.mine} ? 'table-active'">
+                    <td class="bm-num" th:text="${e.rank}">1</td>
+                    <td><span class="bm-person-name" th:text="${e.name}">Laura G.</span>
+                        <span th:if="${e.mine}" class="badge text-bg-light ms-1">you</span></td>
+                    <td class="text-end bm-num fw-semibold" th:text="${@durations.format(e.totalSeconds)}">1:20:00</td>
+                    <td class="text-end text-muted" th:text="${#temporals.format(e.date, 'd MMM yyyy')}">1 Jun 2026</td>
+                </tr>
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+    <div class="card" th:if="${lift != null}">
+        <div class="bm-card-header" th:text="|${lift} · highest estimated 1-rep max|">Back Squat</div>
+        <div th:if="${#lists.isEmpty(strength)}" class="card-body text-muted">Nobody is on this board yet.</div>
+        <div th:unless="${#lists.isEmpty(strength)}" class="table-responsive">
+            <table class="table align-middle mb-0">
+                <thead><tr><th scope="col">#</th><th scope="col">Name</th><th scope="col" class="text-end">Estimated 1RM</th><th scope="col" class="text-end">Best set</th><th scope="col" class="text-end">Date</th></tr></thead>
+                <tbody>
+                <tr th:each="e : ${strength}" th:classappend="${e.mine} ? 'table-active'">
+                    <td class="bm-num" th:text="${e.rank}">1</td>
+                    <td><span class="bm-person-name" th:text="${e.name}">Diego M.</span>
+                        <span th:if="${e.mine}" class="badge text-bg-light ms-1">you</span></td>
+                    <td class="text-end bm-num fw-semibold" th:text="|${e.oneRepMax} kg|">116.67 kg</td>
+                    <td class="text-end bm-num" th:text="|${e.weightKg.stripTrailingZeros().toPlainString()} kg × ${e.reps}|">100 kg × 5</td>
+                    <td class="text-end text-muted" th:text="${#temporals.format(e.date, 'd MMM yyyy')}">1 Jun 2026</td>
+                </tr>
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+</body>
+</html>

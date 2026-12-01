@@ -19,6 +19,7 @@ import com.boxmanager.model.Invoice;
 import com.boxmanager.model.Member;
 import com.boxmanager.model.Membership;
 import com.boxmanager.model.Payment;
+import com.boxmanager.model.PerformanceRecord;
 import com.boxmanager.model.SessionStatus;
 import com.boxmanager.model.Specialty;
 import com.boxmanager.service.BookingService;
@@ -29,6 +30,7 @@ import com.boxmanager.service.MemberService;
 import com.boxmanager.service.MembershipService;
 import com.boxmanager.service.NotificationService;
 import com.boxmanager.service.PerformanceService;
+import com.boxmanager.service.PersonalBests;
 import com.boxmanager.service.ScheduleService;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
@@ -115,7 +117,7 @@ public class ClientPortalWebController {
         model.addAttribute("upcoming", upcoming.stream().limit(3).toList());
         model.addAttribute("upcomingCount", upcoming.size());
         model.addAttribute("openBalance", openBalance(invoices));
-        model.addAttribute("blockReason", blockReason(me, invoices));
+        addBlock(model, me, invoices);
         return "my/home";
     }
 
@@ -150,7 +152,7 @@ public class ClientPortalWebController {
         model.addAttribute("today", today);
         model.addAttribute("type", type);
         model.addAttribute("types", Specialty.values());
-        model.addAttribute("blockReason", blockReason(me, invoiceService.listForMember(actorId, me)));
+        addBlock(model, me, invoiceService.listForMember(actorId, me));
         return "my/schedule";
     }
 
@@ -281,6 +283,27 @@ public class ClientPortalWebController {
         return "redirect:/my/invoices";
     }
 
+    /** Reasons offered when a client cancels (the gym learns why people leave). */
+    private static final List<String> CANCEL_REASONS = List.of("Too expensive", "Moving away",
+            "I do not have time", "Injury or health", "Not what I expected", "Other");
+
+    /** Cancels the membership: it works until the end date and then does not renew. */
+    @PostMapping("/plan/cancel")
+    public String cancelMembership(@ActingUser Long actorId, @RequestParam(required = false) String reason,
+                                   RedirectAttributes redirect) {
+        Membership membership = membershipService.cancel(actorId, actorId, reason);
+        redirect.addFlashAttribute("successMessage", "Your membership is cancelled. You can keep booking until "
+                + membership.getEndDate() + ", and nothing more will be charged.");
+        return "redirect:/my/plan";
+    }
+
+    @PostMapping("/plan/resume")
+    public String resumeMembership(@ActingUser Long actorId, RedirectAttributes redirect) {
+        membershipService.resume(actorId, actorId);
+        redirect.addFlashAttribute("successMessage", "Welcome back! Your membership renews as usual.");
+        return "redirect:/my/plan";
+    }
+
     @PostMapping("/plan/freeze")
     public String freeze(@ActingUser Long actorId, RedirectAttributes redirect) {
         membershipService.freeze(actorId, actorId);
@@ -313,9 +336,10 @@ public class ClientPortalWebController {
         model.addAttribute("membership", membership == null ? null : MembershipResponse.from(membership));
         model.addAttribute("today", today);
         model.addAttribute("expired", expired);
+        model.addAttribute("cancelReasons", CANCEL_REASONS);
         // A new plan can be bought when there is none, it ended, or its classes are used up.
         model.addAttribute("canBuy", membership == null || expired || !membership.hasQuotaLeft());
-        model.addAttribute("blockReason", blockReason(me, invoiceService.listForMember(actorId, me)));
+        addBlock(model, me, invoiceService.listForMember(actorId, me));
         model.addAttribute("plans", membershipService.listPlans(actorId).stream().map(PlanResponse::from).toList());
         return "my/plan";
     }
@@ -332,9 +356,37 @@ public class ClientPortalWebController {
 
     @GetMapping("/results")
     public String results(@ActingUser Long actorId, Model model) {
-        model.addAttribute("records", performanceService.listForMember(actorId, actorId).stream()
-                .map(PerformanceRecordResponse::from).toList());
+        List<PerformanceRecord> mine = performanceService.listForMember(actorId, actorId);
+        PersonalBests bests = PersonalBests.of(mine);
+        model.addAttribute("records", mine.stream().map(PerformanceRecordResponse::from).toList());
+        model.addAttribute("bestHyrox", bests.bestHyrox() == null ? null : PerformanceRecordResponse.from(bests.bestHyrox()));
+        model.addAttribute("bestLifts", bests.bestLifts().values().stream().map(PerformanceRecordResponse::from).toList());
+        model.addAttribute("personalBestIds", bests.personalBestIds());
         return "my/results";
+    }
+
+    // ---------- waiver ----------
+
+    @GetMapping("/waiver")
+    public String waiver(@ActingUser Long actorId, Model model) {
+        Member me = memberService.get(actorId, actorId);
+        model.addAttribute("signed", me.hasSignedCurrentWaiver());
+        model.addAttribute("signedAt", me.getWaiverSignedAt());
+        model.addAttribute("signedChannel", me.getWaiverChannel());
+        return "my/waiver";
+    }
+
+    @PostMapping("/waiver")
+    public String acceptWaiver(@ActingUser Long actorId, @RequestParam(required = false) Boolean accept,
+                               RedirectAttributes redirect) {
+        if (!Boolean.TRUE.equals(accept)) {
+            redirect.addFlashAttribute(WebExceptionHandler.ERROR_MESSAGE,
+                    "Tick the box to confirm that you have read and accept the waiver.");
+            return "redirect:/my/waiver";
+        }
+        memberService.acceptWaiver(actorId);
+        redirect.addFlashAttribute("successMessage", "Thank you: the waiver is accepted. You can book classes now.");
+        return "redirect:/my/schedule";
     }
 
     // ---------- profile ----------
@@ -344,7 +396,7 @@ public class ClientPortalWebController {
         Member me = memberService.get(actorId, actorId);
         profileModel(model, me);
         if (!model.containsAttribute(PROFILE_FORM)) {
-            model.addAttribute(PROFILE_FORM, new UpdateProfileRequest(me.getFirstName(), me.getLastName(), me.getPhone(), me.isRemindersEnabled()));
+            model.addAttribute(PROFILE_FORM, new UpdateProfileRequest(me.getFirstName(), me.getLastName(), me.getPhone(), me.isRemindersEnabled(), me.isShownOnLeaderboard()));
         }
         if (!model.containsAttribute(PASSWORD_FORM)) {
             model.addAttribute(PASSWORD_FORM, new ChangePasswordRequest("", "", ""));
@@ -361,7 +413,8 @@ public class ClientPortalWebController {
             model.addAttribute(PASSWORD_FORM, new ChangePasswordRequest("", "", ""));
             return "my/profile";
         }
-        memberService.updateOwnDetails(actorId, form.firstName(), form.lastName(), form.phone(), Boolean.TRUE.equals(form.remindersEnabled()));
+        memberService.updateOwnDetails(actorId, form.firstName(), form.lastName(), form.phone(), Boolean.TRUE.equals(form.remindersEnabled()),
+                Boolean.TRUE.equals(form.showOnLeaderboard()));
         redirect.addFlashAttribute("successMessage", "Your details were saved.");
         return "redirect:/my/profile";
     }
@@ -384,7 +437,7 @@ public class ClientPortalWebController {
         }
         Member me = memberService.get(actorId, actorId);
         profileModel(model, me);
-        model.addAttribute(PROFILE_FORM, new UpdateProfileRequest(me.getFirstName(), me.getLastName(), me.getPhone(), me.isRemindersEnabled()));
+        model.addAttribute(PROFILE_FORM, new UpdateProfileRequest(me.getFirstName(), me.getLastName(), me.getPhone(), me.isRemindersEnabled(), me.isShownOnLeaderboard()));
         return "my/profile"; // keep the bound password form, so its errors are shown (Thymeleaf never prints passwords)
     }
 
@@ -405,8 +458,22 @@ public class ClientPortalWebController {
         return invoices.stream().map(Invoice::outstanding).reduce(BigDecimal.ZERO, BigDecimal::add);
     }
 
+    /**
+     * Puts on the page why the client cannot book (or nothing), and where the button next to the message goes:
+     * the waiver page when that is what is missing, otherwise the plan page.
+     */
+    private void addBlock(Model model, Member me, List<Invoice> invoices) {
+        model.addAttribute("blockReason", blockReason(me, invoices));
+        boolean needsWaiver = !me.hasSignedCurrentWaiver();
+        model.addAttribute("blockLink", needsWaiver ? "/my/waiver" : "/my/plan");
+        model.addAttribute("blockLabel", needsWaiver ? "Sign the waiver" : "See plans");
+    }
+
     /** Why this client cannot book right now, or null when they can. The service checks the same things. */
     private String blockReason(Member me, List<Invoice> invoices) {
+        if (!me.hasSignedCurrentWaiver()) {
+            return "Before your first class you need to accept the liability waiver and the data-protection notice.";
+        }
         Membership membership = me.getMembership();
         if (membership == null) {
             return "You have no plan yet. Choose a plan to start booking classes.";

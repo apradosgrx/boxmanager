@@ -157,6 +157,7 @@ public class DataLoader implements ApplicationRunner {
         member.assignMemberCode(sequence);
         member.assignLogin(first.toLowerCase(), passwordEncoder.encode(first.toLowerCase() + "123"));
         member.setMembership(new Membership(plan, start, start.plusMonths(1).minusDays(1)));
+        member.signWaiver(LocalDateTime.now(clock), "paper (sample data)", true);
         return members.save(member);
     }
 

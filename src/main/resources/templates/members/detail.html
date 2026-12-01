@@ -20,6 +20,17 @@
             <span class="text-muted ms-2" th:text="${member.email}">email</span>
             <span class="text-muted ms-2" th:unless="${#strings.isEmpty(member.phone)}" th:text="${member.phone}">phone</span>
         </div>
+        <div class="d-flex align-items-center gap-2">
+            <span th:if="${member.waiverSigned}" class="badge text-bg-success"
+                  th:title="|Signed ${#temporals.format(member.waiverSignedAt, 'd MMM yyyy, HH:mm')}|">Waiver signed</span>
+            <th:block th:unless="${member.waiverSigned}">
+                <span class="badge text-bg-warning">Waiver missing</span>
+                <form th:action="@{/members/{id}/waiver(id=${member.id})}" method="post" class="m-0"
+                      data-confirm="Record that this client signed the liability waiver on paper?">
+                    <button type="submit" class="btn btn-sm btn-outline-dark">Record paper waiver</button>
+                </form>
+            </th:block>
+        </div>
     </div>
 
     <div class="row g-3 mb-4">
@@ -50,6 +61,14 @@
                                 <span th:text="${ms.classesUsed}">0</span>
                                 <span th:if="${ms.plan.credits != null}" th:text="|of ${ms.plan.credits}|">of 10</span>
                             </dd>
+                            <dt class="col-sm-4">Renewal</dt>
+                            <dd class="col-sm-8">
+                                <span th:if="${ms.cancelled}" class="text-danger"
+                                      th:text="|Cancelled: ends ${#temporals.format(ms.endDate, 'd MMM yyyy')}${ms.cancelReason != null ? ' (' + ms.cancelReason + ')' : ''}|">Cancelled</span>
+                                <span th:if="${!ms.cancelled and ms.autoRenew}"
+                                      th:text="|Renews on ${#temporals.format(ms.endDate.plusDays(1), 'd MMM yyyy')}|">Renews</span>
+                                <span th:if="${!ms.cancelled and !ms.autoRenew}" class="text-muted">Does not renew (single class)</span>
+                            </dd>
                             <dt class="col-sm-4">Can book</dt>
                             <dd class="col-sm-8">
                                 <span th:if="${ms.quotaLeft and !ms.frozen}" class="text-success">Yes</span>
@@ -67,6 +86,15 @@
                             <form th:if="${ms.frozen}" th:action="@{/members/{id}/membership/unfreeze(id=${member.id})}"
                                   method="post" class="m-0">
                                 <button type="submit" class="btn btn-outline-success">Unfreeze</button>
+                            </form>
+                            <form th:if="${!ms.cancelled and ms.autoRenew}" th:action="@{/members/{id}/membership/cancel(id=${member.id})}"
+                                  method="post" class="m-0"
+                                  data-confirm="Cancel this membership? It works until its end date and will not renew.">
+                                <button type="submit" class="btn btn-outline-danger">Cancel membership</button>
+                            </form>
+                            <form th:if="${ms.cancelled}" th:action="@{/members/{id}/membership/resume(id=${member.id})}"
+                                  method="post" class="m-0">
+                                <button type="submit" class="btn btn-outline-dark">Keep membership</button>
                             </form>
                             <a th:href="@{/members/{id}/membership/new(id=${member.id})}" class="btn btn-link">Sell a new plan</a>
                         </div>

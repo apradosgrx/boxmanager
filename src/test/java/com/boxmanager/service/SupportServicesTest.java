@@ -67,7 +67,7 @@ class SupportServicesTest {
         when(members.findHighestMemberCode()).thenReturn(Optional.of("MEM-0003"));
         when(members.save(any(Member.class))).thenAnswer(invocation -> invocation.getArgument(0));
 
-        Member member = new MemberService(members, users, new BCryptPasswordEncoder(4), org.mockito.Mockito.mock(NotificationSender.class), new AccessControl(users))
+        Member member = new MemberService(members, users, new BCryptPasswordEncoder(4), org.mockito.Mockito.mock(NotificationSender.class), new AccessControl(users), Fixtures.clock())
                 .register(actor, "Eva", "Park", "eva@boxmanager.test", "600111222");
 
         assertThat(member.getMemberCode()).isEqualTo("MEM-0004");
@@ -76,7 +76,7 @@ class SupportServicesTest {
     @Test
     void register_byFinance_throwsUnauthorized() {
         Long actor = actingAs(users, Role.FINANCE);
-        MemberService service = new MemberService(members, users, new BCryptPasswordEncoder(4), org.mockito.Mockito.mock(NotificationSender.class), new AccessControl(users));
+        MemberService service = new MemberService(members, users, new BCryptPasswordEncoder(4), org.mockito.Mockito.mock(NotificationSender.class), new AccessControl(users), Fixtures.clock());
 
         assertThrows(UnauthorizedActionException.class,
                 () -> service.register(actor, "Eva", "Park", "eva@boxmanager.test", null));
@@ -85,7 +85,7 @@ class SupportServicesTest {
     @Test
     void getMember_unknownId_throwsMemberNotFound() {
         Long actor = actingAs(users, Role.RECEPTIONIST);
-        MemberService service = new MemberService(members, users, new BCryptPasswordEncoder(4), org.mockito.Mockito.mock(NotificationSender.class), new AccessControl(users));
+        MemberService service = new MemberService(members, users, new BCryptPasswordEncoder(4), org.mockito.Mockito.mock(NotificationSender.class), new AccessControl(users), Fixtures.clock());
 
         assertThrows(MemberNotFoundException.class, () -> service.get(actor, 404L));
     }
@@ -222,7 +222,7 @@ class SupportServicesTest {
     void signUp_sendsAWelcomeEmail() {
         NotificationSender mail = org.mockito.Mockito.mock(NotificationSender.class);
         when(members.save(any(Member.class))).thenAnswer(invocation -> invocation.getArgument(0));
-        MemberService service = new MemberService(members, users, new BCryptPasswordEncoder(4), mail, new AccessControl(users));
+        MemberService service = new MemberService(members, users, new BCryptPasswordEncoder(4), mail, new AccessControl(users), Fixtures.clock());
 
         Member eva = service.signUp("Eva", "Park", "eva@boxmanager.test", null, "eva@boxmanager.test", "long-enough-1");
 
@@ -232,7 +232,7 @@ class SupportServicesTest {
     @Test
     void signUp_withShortPasswordOrEmailAlreadyRegistered_isRefused() {
         MemberService service = new MemberService(members, users, new BCryptPasswordEncoder(4),
-                org.mockito.Mockito.mock(NotificationSender.class), new AccessControl(users));
+                org.mockito.Mockito.mock(NotificationSender.class), new AccessControl(users), Fixtures.clock());
 
         assertThrows(InvalidRequestException.class,
                 () -> service.signUp("Eva", "Park", "eva@boxmanager.test", null, "eva@boxmanager.test", "short"));
@@ -245,10 +245,81 @@ class SupportServicesTest {
     void passwordsOfEmojisThatAreTooLongInBytes_areRefusedByEveryWayOfChoosingOne() {
         String emojis = "\uD83D\uDCAA".repeat(30); // 30 characters but 120 bytes: BCrypt would throw
         MemberService service = new MemberService(members, users, new BCryptPasswordEncoder(4),
-                org.mockito.Mockito.mock(NotificationSender.class), new AccessControl(users));
+                org.mockito.Mockito.mock(NotificationSender.class), new AccessControl(users), Fixtures.clock());
 
         assertThrows(InvalidRequestException.class,
                 () -> service.signUp("Eva", "Park", "eva@boxmanager.test", null, "eva@boxmanager.test", emojis));
         assertThrows(InvalidRequestException.class, () -> MemberService.requireValidPassword(emojis));
+    }
+
+    // ---------- waiver and consent ----------
+
+    private MemberService memberService() {
+        return new MemberService(members, users, new BCryptPasswordEncoder(4),
+                org.mockito.Mockito.mock(NotificationSender.class), new AccessControl(users), Fixtures.clock());
+    }
+
+    @Test
+    void signUp_withAcceptedTerms_recordsWaiverAndConsent_withoutThemNeither() {
+        when(members.save(any(Member.class))).thenAnswer(invocation -> invocation.getArgument(0));
+
+        Member accepted = memberService().signUp("Eva", "Park", "eva@boxmanager.test", null, "eva@boxmanager.test",
+                "long-enough-1", true);
+        Member notAccepted = memberService().signUp("Ana", "Ruiz", "ana@boxmanager.test", null, "ana@boxmanager.test",
+                "long-enough-1");
+
+        assertThat(accepted.hasSignedCurrentWaiver()).isTrue();
+        assertThat(accepted.getWaiverChannel()).isEqualTo("online");
+        assertThat(accepted.getPrivacyConsentAt()).isEqualTo(NOW);
+        assertThat(notAccepted.hasSignedCurrentWaiver()).isFalse();
+    }
+
+    @Test
+    void acceptWaiver_byTheClientThemself_signsOnline() {
+        Member eva = member("Eva", unlimited());
+        when(users.findById(Fixtures.ACTOR_ID)).thenReturn(Optional.of(eva));
+        when(members.findById(eva.getId())).thenReturn(Optional.of(eva));
+        when(members.save(any(Member.class))).thenAnswer(invocation -> invocation.getArgument(0));
+
+        Member signed = memberService().acceptWaiver(Fixtures.ACTOR_ID);
+
+        assertThat(signed.hasSignedCurrentWaiver()).isTrue();
+    }
+
+    @Test
+    void recordPaperWaiver_byReceptionist_works_byFinance_isRefused() {
+        Member eva = Fixtures.memberWithoutWaiver("Eva", unlimited());
+        when(members.findById(7L)).thenReturn(Optional.of(eva));
+        when(members.save(any(Member.class))).thenAnswer(invocation -> invocation.getArgument(0));
+        Long reception = actingAs(users, Role.RECEPTIONIST);
+
+        Member signed = memberService().recordPaperWaiver(reception, 7L);
+
+        assertThat(signed.getWaiverChannel()).isEqualTo("paper, recorded by reception");
+        Long finance = actingAs(users, Role.FINANCE);
+        assertThrows(UnauthorizedActionException.class, () -> memberService().recordPaperWaiver(finance, 7L));
+    }
+
+    @Test
+    void anOlderWaiverVersion_nolongerCounts() {
+        Member eva = member("Eva", unlimited());
+        org.springframework.test.util.ReflectionTestUtils.setField(eva, "waiverVersion", "2020-01");
+
+        assertThat(eva.hasSignedCurrentWaiver()).isFalse();
+    }
+
+    @Test
+    void sendRemindersNow_warnsOnceBeforeAnInvoiceIsDue_butNotWhenItIsFarAwayOrPaid() {
+        Long actor = actingAs(users, Role.RECEPTIONIST);
+        Member eva = member("Eva", unlimited());
+        Invoice dueSoon = new Invoice("INV-00020", eva, new BigDecimal("90.00"), TODAY.minusDays(12), TODAY.plusDays(2));
+        Invoice farAway = new Invoice("INV-00021", eva, new BigDecimal("90.00"), TODAY, TODAY.plusDays(14));
+        Invoice paid = new Invoice("INV-00022", eva, new BigDecimal("20.00"), TODAY.minusDays(12), TODAY.plusDays(2));
+        paid.recordPayment(new BigDecimal("20.00"), TODAY);
+        when(invoiceRepository.findAll()).thenReturn(List.of(dueSoon, farAway, paid));
+
+        assertThat(reminders().sendRemindersNow(actor)).isEqualTo(1);
+
+        verify(notifier).send(eq(eva), eq(NotificationSender.CHANNEL_INVOICE_DUE_SOON), contains("INV-00020"));
     }
 }

@@ -54,7 +54,7 @@ class PerformanceServiceTest {
     @BeforeEach
     void setUp() {
         AccessControl access = new AccessControl(users);
-        service = new PerformanceService(records, coaches, new MemberService(members, users, new BCryptPasswordEncoder(4), org.mockito.Mockito.mock(NotificationSender.class), access), access);
+        service = new PerformanceService(records, coaches, new MemberService(members, users, new BCryptPasswordEncoder(4), org.mockito.Mockito.mock(NotificationSender.class), access, Fixtures.clock()), access);
     }
 
     @Test

@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org"
+      th:replace="~{fragments/layout :: layout(~{::title}, ~{::content})}">
+<head>
+    <title>Waiver and privacy &middot; BoxManager</title>
+</head>
+<body>
+<div th:fragment="content" class="row justify-content-center">
+    <div class="col-lg-8">
+        <div class="bm-eyebrow mb-1">Please read</div>
+        <h1 class="h3 mb-4">Waiver and data protection</h1>
+
+        <section id="waiver" class="card mb-4">
+            <div class="card-body">
+                <h2 class="h5">Liability waiver and gym rules</h2>
+                <p class="small text-muted mb-3">Version <span th:text="${version}">2026-12</span></p>
+                <ol class="mb-0">
+                    <li class="mb-2"><strong>Health.</strong> I confirm that I am fit to take part in high-intensity training (HYROX and strength work) and that I
+                        have no medical condition that makes it unsafe. I will tell a coach before class about any injury or illness.</li>
+                    <li class="mb-2"><strong>Risk.</strong> I understand that this kind of training carries a risk of injury. I take part at my own risk and I will
+                        stop if I feel pain, dizziness or unwell.</li>
+                    <li class="mb-2"><strong>Coaches and equipment.</strong> I will follow the coaches' instructions, use the equipment as shown and put it back
+                        after use.</li>
+                    <li class="mb-2"><strong>Bookings.</strong> A booking can be cancelled for free up to 12 hours before the class. Later cancellations and
+                        no-shows keep the credit used and are invoiced a late-cancellation fee.</li>
+                    <li class="mb-0"><strong>Respect.</strong> I will treat other members and staff with respect. The gym may end the membership of anybody who
+                        puts others at risk.</li>
+                </ol>
+            </div>
+        </section>
+
+        <section id="privacy" class="card mb-4">
+            <div class="card-body">
+                <h2 class="h5">How BoxManager uses your data</h2>
+                <ul class="mb-0">
+                    <li class="mb-2"><strong>What we keep:</strong> your name, e-mail, phone (if you give it), your plan, bookings, invoices, payments and the
+                        results your coach records.</li>
+                    <li class="mb-2"><strong>Why:</strong> to run your membership, let you book classes, send you e-mails about your bookings and invoices, and
+                        pay our coaches. We do not sell your data.</li>
+                    <li class="mb-2"><strong>Who sees it:</strong> the gym's staff, only what their role needs. Other clients never see your data. You appear on
+                        the leaderboard only if you choose to in your profile.</li>
+                    <li class="mb-0"><strong>Your rights:</strong> you can see and correct your details in your profile, and ask the front desk to delete your
+                        account.</li>
+                </ul>
+            </div>
+        </section>
+
+        <a th:href="@{/register}" class="btn btn-outline-dark">Back to sign-up</a>
+    </div>
+</div>
+</body>
+</html>

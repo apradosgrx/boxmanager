@@ -6,6 +6,7 @@ import com.boxmanager.exception.MemberNotFoundException;
 import com.boxmanager.model.Member;
 import com.boxmanager.model.Person;
 import com.boxmanager.model.Role;
+import com.boxmanager.model.Waiver;
 import com.boxmanager.repository.MemberRepository;
 import com.boxmanager.repository.PersonRepository;
 import org.springframework.data.domain.Sort;
@@ -13,6 +14,8 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.Clock;
+import java.time.LocalDateTime;
 import java.util.List;
 
 /**
@@ -27,9 +30,11 @@ public class MemberService {
     private final PasswordEncoder passwordEncoder;
     private final NotificationSender notifier;
     private final AccessControl access;
+    private final Clock clock;
 
     public MemberService(MemberRepository members, PersonRepository people, PasswordEncoder passwordEncoder,
-                         NotificationSender notifier, AccessControl access) {
+                         NotificationSender notifier, AccessControl access, Clock clock) {
+        this.clock = clock;
         this.members = members;
         this.people = people;
         this.passwordEncoder = passwordEncoder;
@@ -67,6 +72,15 @@ public class MemberService {
      */
     public Member signUp(String firstName, String lastName, String email, String phone,
                          String username, String password) {
+        return signUp(firstName, lastName, email, phone, username, password, false);
+    }
+
+    /**
+     * Sign-up from the website. {@code acceptedTerms} says the client ticked the liability waiver and the
+     * data-protection notice; the website refuses to sign up anybody who did not (see RegistrationWebController).
+     */
+    public Member signUp(String firstName, String lastName, String email, String phone,
+                         String username, String password, boolean acceptedTerms) {
         requireValidPassword(password);
         if (people.existsByEmailIgnoreCase(email.trim())) {
             throw new InvalidRequestException("That email is already registered. If it is yours, ask the front desk "
@@ -74,6 +88,9 @@ public class MemberService {
         }
         Member member = newMember(firstName, lastName, email.trim(), phone);
         giveLogin(member, username, password);
+        if (acceptedTerms) {
+            member.signWaiver(LocalDateTime.now(clock), Waiver.CHANNEL_ONLINE, true);
+        }
         Member saved = members.save(member);
         notifier.send(saved, NotificationSender.CHANNEL_WELCOME, "Welcome to BoxManager! Your account is ready: log in "
                 + "with this e-mail address. Next step: choose a plan in \"My plan\", then book your classes in "
@@ -81,13 +98,30 @@ public class MemberService {
         return saved;
     }
 
+    /** A client accepts the current liability waiver and the data-protection notice in their account. */
+    public Member acceptWaiver(Long actorId) {
+        Person actor = access.require(actorId, Role.CLIENT);
+        Member member = findMember(actor.getId());
+        member.signWaiver(LocalDateTime.now(clock), Waiver.CHANNEL_ONLINE, true);
+        return members.save(member);
+    }
+
+    /** The front desk records that a client signed the waiver on paper. */
+    public Member recordPaperWaiver(Long actorId, Long memberId) {
+        access.require(actorId, Role.RECEPTIONIST);
+        Member member = findMember(memberId);
+        member.signWaiver(LocalDateTime.now(clock), Waiver.CHANNEL_PAPER, true);
+        return members.save(member);
+    }
+
     /** A client changes their own name, phone and reminder choice (the email is their login, so it stays). */
     public Member updateOwnDetails(Long actorId, String firstName, String lastName, String phone,
-                                   boolean remindersEnabled) {
+                                   boolean remindersEnabled, boolean showOnLeaderboard) {
         Person actor = access.require(actorId, Role.CLIENT);
         Member member = findMember(actor.getId());
         member.updateDetails(firstName.trim(), lastName.trim(), member.getEmail(), blankToNull(phone));
         member.setRemindersEnabled(remindersEnabled);
+        member.setShowOnLeaderboard(showOnLeaderboard);
         return members.save(member);
     }
 

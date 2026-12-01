@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org"
+      th:replace="~{fragments/layout :: layout(~{::title}, ~{::content})}">
+<head>
+    <title>Check-in &middot; BoxManager</title>
+</head>
+<body>
+<div th:fragment="content">
+    <div class="mb-4">
+        <div class="bm-eyebrow mb-1">Front desk</div>
+        <h1 class="h3 mb-1">Check-in</h1>
+        <p class="text-muted mb-0" th:text="${#temporals.format(today, 'EEEE d MMMM yyyy')}">Tuesday 1 December 2026</p>
+    </div>
+
+    <div th:if="${#lists.isEmpty(sessions)}" class="card">
+        <div class="card-body text-muted">There are no classes today.</div>
+    </div>
+
+    <section class="card mb-4" th:each="s : ${sessions}" th:classappend="${s.session.status.name() == 'CANCELLED'} ? 'opacity-50'">
+        <div class="bm-card-header d-flex flex-wrap justify-content-between align-items-center gap-2">
+            <span>
+                <span th:text="|${#temporals.format(s.session.start, 'HH:mm')}–${#temporals.format(s.session.end, 'HH:mm')}|">18:00–19:00</span>
+                <span class="ms-2" th:replace="~{fragments/components :: badge('type', ${s.session.type})}">HYROX</span>
+                <span class="ms-2 text-muted" th:text="|${s.session.room} · ${s.session.coachName}|">Room · Coach</span>
+            </span>
+            <span th:if="${s.session.status.name() == 'SCHEDULED'}" th:text="|${s.arrived} of ${s.booked} arrived|">0 of 0 arrived</span>
+            <span th:if="${s.session.status.name() != 'SCHEDULED'}"
+                  th:replace="~{fragments/components :: badge('status', ${s.session.status})}">CANCELLED</span>
+        </div>
+        <div th:if="${#lists.isEmpty(s.rows)}" class="card-body text-muted">Nobody is booked into this class.</div>
+        <div th:unless="${#lists.isEmpty(s.rows)}" class="table-responsive">
+            <table class="table align-middle mb-0">
+                <tbody>
+                <tr th:each="r : ${s.rows}">
+                    <td>
+                        <span class="bm-person-name" th:text="${r.memberName}">Name</span>
+                        <div class="small text-muted" th:text="${r.memberCode}">MEM-0001</div>
+                    </td>
+                    <td>
+                        <span th:if="${r.warning != null}" class="badge text-bg-warning" th:text="${r.warning}">Warning</span>
+                    </td>
+                    <td class="text-end">
+                        <span th:if="${r.status.name() == 'ATTENDED'}" class="badge text-bg-success">Arrived</span>
+                        <span th:if="${r.status.name() == 'NO_SHOW'}" class="badge text-bg-danger">No-show</span>
+                        <form th:if="${r.status.name() == 'BOOKED' and s.session.status.name() == 'SCHEDULED'}"
+                              th:action="@{/checkin/bookings/{id}(id=${r.bookingId})}" method="post" class="m-0">
+                            <button type="submit" class="btn btn-sm btn-bm">Check in</button>
+                        </form>
+                    </td>
+                </tr>
+                </tbody>
+            </table>
+        </div>
+    </section>
+</div>
+</body>
+</html>

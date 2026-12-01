@@ -49,7 +49,7 @@ public class RegistrationWebController {
             redirect.addFlashAttribute(SessionWebController.WARNING_MESSAGE, ALREADY_SIGNED_IN);
             return "redirect:/dashboard";
         }
-        model.addAttribute(WebForms.FORM, new RegisterClientRequest("", "", "", "", "", ""));
+        model.addAttribute(WebForms.FORM, new RegisterClientRequest("", "", "", "", "", "", false, false));
         return "register";
     }
 
@@ -65,11 +65,17 @@ public class RegistrationWebController {
         if (!form.password().equals(form.confirmPassword()) && !result.hasFieldErrors("confirmPassword")) {
             result.rejectValue("confirmPassword", "mismatch", "The two passwords are not the same");
         }
+        if (!Boolean.TRUE.equals(form.acceptWaiver())) {
+            result.rejectValue("acceptWaiver", "required", "You must accept the liability waiver to join");
+        }
+        if (!Boolean.TRUE.equals(form.acceptPrivacy())) {
+            result.rejectValue("acceptPrivacy", "required", "You must agree to the use of your data to join");
+        }
         if (!result.hasErrors()) {
             try {
                 String email = form.email().trim();
                 Member member = memberService.signUp(form.firstName().trim(), form.lastName().trim(), email,
-                        form.phone(), email.toLowerCase(), form.password());
+                        form.phone(), email.toLowerCase(), form.password(), true);
                 signIn(member, request, response);
                 redirect.addFlashAttribute("successMessage", "Welcome to BoxManager, " + member.getFirstName()
                         + "! Your account is ready. Choose a plan to start booking classes.");

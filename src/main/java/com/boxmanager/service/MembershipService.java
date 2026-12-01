@@ -16,6 +16,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.util.List;
 
 /** Selling, upgrading (prorated) and freezing memberships. */
@@ -28,18 +29,20 @@ public class MembershipService {
     private final MemberService memberService;
     private final InvoiceService invoiceService;
     private final WaitlistService waitlist;
+    private final NotificationSender notifier;
     private final AuditService audit;
     private final AccessControl access;
     private final Clock clock;
 
     public MembershipService(MemberRepository members, MembershipPlanRepository plans, MemberService memberService,
-                             InvoiceService invoiceService, WaitlistService waitlist, AuditService audit,
-                             AccessControl access, Clock clock) {
+                             InvoiceService invoiceService, WaitlistService waitlist, NotificationSender notifier,
+                             AuditService audit, AccessControl access, Clock clock) {
         this.members = members;
         this.plans = plans;
         this.memberService = memberService;
         this.invoiceService = invoiceService;
         this.waitlist = waitlist;
+        this.notifier = notifier;
         this.audit = audit;
         this.access = access;
         this.clock = clock;
@@ -128,6 +131,54 @@ public class MembershipService {
         membership.unfreeze();
         members.save(member);
         waitlist.retryFor(member);
+        return membership;
+    }
+
+    /**
+     * Cancels the membership: the plan keeps working until its end date and then does not renew (nothing more is
+     * charged). The front desk can do it for anyone, a client for themself. The reason is optional but useful to
+     * the gym. The client gets an e-mail.
+     */
+    public Membership cancel(Long actorId, Long memberId, String reason) {
+        Person actor = access.require(actorId, Role.RECEPTIONIST, Role.CLIENT);
+        Member member = memberService.findMember(memberId);
+        requireCanBookFor(actor, member);
+        Membership membership = requireMembership(member);
+        if (membership.isExpiredOn(LocalDate.now(clock))) {
+            throw new InvalidRequestException("The plan already ended on " + membership.getEndDate()
+                    + ": there is nothing to cancel");
+        }
+        if (!membership.getPlan().isRecurring()) {
+            throw new InvalidRequestException("A single-class plan does not renew, so there is nothing to cancel");
+        }
+        if (membership.isCancelled()) {
+            throw new InvalidRequestException("The membership is already cancelled; it ends on " + membership.getEndDate());
+        }
+        membership.cancelAtPeriodEnd(LocalDateTime.now(clock), reason);
+        members.save(member);
+        audit.record(actor.getAuditName(), "MEMBERSHIP_CANCELLED", "Membership of " + member.getMemberCode(),
+                membership.getPlan().getName() + ", renews", "ends on " + membership.getEndDate()
+                + (membership.getCancelReason() == null ? "" : ", reason: " + membership.getCancelReason()));
+        notifier.send(member, NotificationSender.CHANNEL_MEMBERSHIP_CANCELLED, "Your " + membership.getPlan().getName()
+                + " membership is cancelled. You can keep booking until " + membership.getEndDate()
+                + ", and nothing more will be charged. Changed your mind? Press \"Keep my membership\" in \"My plan\" "
+                + "before that day.");
+        return membership;
+    }
+
+    /** Takes a cancellation back, while the plan is still running: it will renew again. */
+    public Membership resume(Long actorId, Long memberId) {
+        Person actor = access.require(actorId, Role.RECEPTIONIST, Role.CLIENT);
+        Member member = memberService.findMember(memberId);
+        requireCanBookFor(actor, member);
+        Membership membership = requireMembership(member);
+        if (!membership.isCancelled() || membership.isExpiredOn(LocalDate.now(clock))) {
+            throw new InvalidRequestException("There is no running cancellation to take back");
+        }
+        membership.resumeRenewal();
+        members.save(member);
+        audit.record(actor.getAuditName(), "MEMBERSHIP_RESUMED", "Membership of " + member.getMemberCode(),
+                "ends on " + membership.getEndDate(), "renews again");
         return membership;
     }
 

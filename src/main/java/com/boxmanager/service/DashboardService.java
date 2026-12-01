@@ -48,8 +48,10 @@ public class DashboardService {
         long activeWaitlists = waiting.stream().map(b -> b.getSession().getId()).distinct().count();
         long plansEndingSoon = members.findAll().stream().map(Member::getMembership)
                 .filter(m -> m != null && !m.isExpiredOn(today) && !m.getEndDate().isAfter(today.plusDays(7))).count();
+        long cancellingMembers = members.findAll().stream().map(Member::getMembership)
+                .filter(m -> m != null && m.isCancelled() && !m.isExpiredOn(today)).count();
         return new DashboardSummary(members.count(), todaySessions, activeWaitlists, waiting.size(),
                 invoiceService.outstandingTotal(), invoiceService.paidBetween(today.withDayOfMonth(1), today),
-                invoiceService.overdueCount(), plansEndingSoon);
+                invoiceService.overdueCount(), plansEndingSoon, cancellingMembers);
     }
 }

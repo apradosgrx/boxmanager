@@ -487,4 +487,87 @@ class BookingServiceTest {
 
         verify(notifier).send(eq(member), eq(NotificationSender.CHANNEL_BOOKING_CANCELLED), contains("credit was refunded"));
     }
+
+    // ---------- the waiver ----------
+
+    @Test
+    void bookClass_withoutAcceptedWaiver_throwsWaiverRequired() {
+        Long actor = actingAs(users, Role.RECEPTIONIST);
+        found(Fixtures.memberWithoutWaiver("Luis", unlimited()), session(coach(Specialty.HYROX), NOW.plusDays(1), 10));
+        transactionsRunInline();
+
+        assertThrows(com.boxmanager.exception.WaiverRequiredException.class,
+                () -> service.bookClass(actor, MEMBER_ID, SESSION_ID));
+    }
+
+    @Test
+    void bookClass_afterThePaperWaiverIsRecorded_works() {
+        Long actor = actingAs(users, Role.RECEPTIONIST);
+        Member luis = Fixtures.memberWithoutWaiver("Luis", unlimited());
+        luis.signWaiver(NOW, com.boxmanager.model.Waiver.CHANNEL_PAPER, true);
+        found(luis, session(coach(Specialty.HYROX), NOW.plusDays(1), 10));
+        transactionsRunInline();
+        savedBookingsAreReturned();
+
+        assertThat(service.bookClass(actor, MEMBER_ID, SESSION_ID).getStatus()).isEqualTo(BookingStatus.BOOKED);
+    }
+
+    // ---------- front-desk check-in ----------
+
+    private Booking bookedBooking(ClassSession session) {
+        Member member = member("Luis", unlimited());
+        session.reserveSpot();
+        Booking booking = Booking.confirmed(member, session, NOW.minusDays(1));
+        when(bookings.findById(BOOKING_ID)).thenReturn(Optional.of(booking));
+        return booking;
+    }
+
+    @Test
+    void checkIn_onTheDayOfTheClass_marksTheClientAsArrived() {
+        Long actor = actingAs(users, Role.RECEPTIONIST);
+        Booking booking = bookedBooking(session(coach(Specialty.HYROX), NOW.plusHours(2), 10)); // today 10:00
+
+        Booking result = service.checkIn(actor, BOOKING_ID);
+
+        assertThat(result.getStatus()).isEqualTo(BookingStatus.ATTENDED);
+        assertThat(result).isSameAs(booking);
+    }
+
+    @Test
+    void checkIn_beforeTheDayOfTheClass_orAfterItIsOver_isRefused() {
+        Long actor = actingAs(users, Role.RECEPTIONIST);
+        bookedBooking(session(coach(Specialty.HYROX), NOW.plusDays(1), 10));
+        assertThrows(SessionConflictException.class, () -> service.checkIn(actor, BOOKING_ID));
+
+        bookedBooking(session(coach(Specialty.HYROX), NOW.minusHours(3), 10)); // ended 2 hours ago
+        assertThrows(SessionConflictException.class, () -> service.checkIn(actor, BOOKING_ID));
+    }
+
+    @Test
+    void checkIn_aCancelledClass_orAnAlreadyArrivedClient_isRefused() {
+        Long actor = actingAs(users, Role.RECEPTIONIST);
+        ClassSession cancelled = session(coach(Specialty.HYROX), NOW.plusHours(2), 10);
+        bookedBooking(cancelled);
+        cancelled.cancel();
+        assertThrows(SessionConflictException.class, () -> service.checkIn(actor, BOOKING_ID));
+
+        Booking arrived = bookedBooking(session(coach(Specialty.HYROX), NOW.plusHours(2), 10));
+        arrived.markAttended();
+        assertThrows(SessionConflictException.class, () -> service.checkIn(actor, BOOKING_ID));
+    }
+
+    @Test
+    void checkIn_byAClientOrACoachOrFinance_throwsUnauthorized() {
+        for (Role role : new Role[]{Role.CLIENT, Role.HYROX_COACH, Role.STRENGTH_COACH, Role.FINANCE, Role.SYS_ADMIN}) {
+            Long actor = actingAs(users, role);
+            assertThrows(UnauthorizedActionException.class, () -> service.checkIn(actor, BOOKING_ID), role.name());
+        }
+    }
+
+    @Test
+    void checkIn_unknownBooking_throwsBookingNotFound() {
+        Long actor = actingAs(users, Role.RECEPTIONIST);
+
+        assertThrows(com.boxmanager.exception.BookingNotFoundException.class, () -> service.checkIn(actor, 404L));
+    }
 }

@@ -95,4 +95,57 @@ class MembershipTest {
                 LocalDate.of(2026, 6, 30), LocalDate.of(2026, 6, 1)))
                 .isInstanceOf(IllegalArgumentException.class);
     }
+
+    // ---------- renewal and cancellation ----------
+
+    private static Membership monthly(LocalDate start, LocalDate end) {
+        return new Membership(new MonthlyUnlimited("Unlimited", new BigDecimal("90.00")), start, end);
+    }
+
+    @Test
+    void monthlyPlans_renewByDefault_aSingleClassDoesNot() {
+        assertThat(monthly(LocalDate.of(2026, 6, 1), LocalDate.of(2026, 6, 30)).isAutoRenew()).isTrue();
+        assertThat(new Membership(new DropIn("Drop-In", new BigDecimal("15.00")), LocalDate.of(2026, 6, 1),
+                LocalDate.of(2026, 6, 30)).isAutoRenew()).isFalse();
+    }
+
+    @Test
+    void cancelAtPeriodEnd_stopsRenewalButKeepsTheDates_andResumeTakesItBack() {
+        Membership membership = monthly(LocalDate.of(2026, 6, 1), LocalDate.of(2026, 6, 30));
+
+        membership.cancelAtPeriodEnd(java.time.LocalDateTime.of(2026, 6, 15, 8, 0), "  Moving away ");
+
+        assertThat(membership.isCancelled()).isTrue();
+        assertThat(membership.isAutoRenew()).isFalse();
+        assertThat(membership.getCancelReason()).isEqualTo("Moving away");
+        assertThat(membership.getEndDate()).isEqualTo(LocalDate.of(2026, 6, 30));
+
+        membership.resumeRenewal();
+        assertThat(membership.isCancelled()).isFalse();
+        assertThat(membership.isAutoRenew()).isTrue();
+        assertThat(membership.getCancelReason()).isNull();
+    }
+
+    @Test
+    void cancelReason_isCutAt200Characters_andABlankOneBecomesNull() {
+        Membership membership = monthly(LocalDate.of(2026, 6, 1), LocalDate.of(2026, 6, 30));
+        membership.cancelAtPeriodEnd(java.time.LocalDateTime.now(), "x".repeat(500));
+        assertThat(membership.getCancelReason()).hasSize(200);
+
+        membership.cancelAtPeriodEnd(java.time.LocalDateTime.now(), "   ");
+        assertThat(membership.getCancelReason()).isNull();
+    }
+
+    @Test
+    void renewFrom_startsANewMonthWithAllTheClassesAvailable() {
+        Membership membership = monthly(LocalDate.of(2026, 5, 1), LocalDate.of(2026, 5, 31));
+        membership.consumeCredit();
+        membership.consumeCredit();
+
+        membership.renewFrom(LocalDate.of(2026, 6, 1));
+
+        assertThat(membership.getStartDate()).isEqualTo(LocalDate.of(2026, 6, 1));
+        assertThat(membership.getEndDate()).isEqualTo(LocalDate.of(2026, 6, 30));
+        assertThat(membership.getClassesUsed()).isZero();
+    }
 }

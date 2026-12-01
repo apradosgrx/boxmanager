@@ -38,10 +38,17 @@
                                     <input type="checkbox" th:field="*{remindersEnabled}" class="form-check-input">
                                     <label for="remindersEnabled1" class="form-check-label">E-mail me a reminder before each class</label>
                                 </div>
+                                <div class="form-check mt-2">
+                                    <input type="checkbox" th:field="*{showOnLeaderboard}" class="form-check-input">
+                                    <label for="showOnLeaderboard1" class="form-check-label">Show my best results on the gym leaderboard
+                                        <span class="text-muted small">(first name and the initial of the last name only)</span></label>
+                                </div>
                             </div>
                         </div>
                         <button type="submit" class="btn btn-bm mt-3">Save</button>
                         <span class="text-muted small ms-2" th:text="|Member code: ${me.memberCode}|">MEM-0001</span>
+                        <a th:href="@{/my/emails}" class="btn btn-link btn-sm">See my e-mails</a>
+                        <a th:href="@{/my/waiver}" class="btn btn-link btn-sm">My waiver</a>
                     </form>
                 </div>
             </div>

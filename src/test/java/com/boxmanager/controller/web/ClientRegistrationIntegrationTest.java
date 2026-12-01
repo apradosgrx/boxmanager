@@ -35,7 +35,8 @@ class ClientRegistrationIntegrationTest {
             String first, String email, String password, String confirm) {
         return post("/register").with(csrf())
                 .param("firstName", first).param("lastName", "Newcomer").param("email", email)
-                .param("phone", "").param("password", password).param("confirmPassword", confirm);
+                .param("phone", "").param("password", password).param("confirmPassword", confirm)
+                .param("acceptWaiver", "true").param("acceptPrivacy", "true");
     }
 
     @Test
@@ -201,5 +202,46 @@ class ClientRegistrationIntegrationTest {
                 .andExpect(redirectedUrl("/dashboard"))
                 .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.flash()
                         .attribute("warningMessage", containsString("already signed in")));
+    }
+
+    // ---------- waiver and data consent at sign-up ----------
+
+    @Test
+    void register_withoutTickingTheWaiverAndPrivacyBoxes_isRefused() throws Exception {
+        mvc.perform(post("/register").with(csrf())
+                        .param("firstName", "Nox").param("lastName", "Boxes").param("email", "no.boxes@example.com")
+                        .param("phone", "").param("password", "secret-pass-1").param("confirmPassword", "secret-pass-1"))
+                .andExpect(status().isOk())
+                .andExpect(content().string(containsString("You must accept the liability waiver to join")))
+                .andExpect(content().string(containsString("You must agree to the use of your data to join")));
+
+        assertThat(accountExists("no.boxes@example.com")).isFalse();
+    }
+
+    @Test
+    void register_withTheBoxesTicked_savesWhenAndHowTheWaiverWasAccepted() throws Exception {
+        mvc.perform(register("Tic", "ticked@example.com", "secret-pass-1", "secret-pass-1"))
+                .andExpect(redirectedUrl("/dashboard"));
+
+        Member saved = (Member) people.findByUsername("ticked@example.com").orElseThrow();
+        assertThat(saved.hasSignedCurrentWaiver()).isTrue();
+        assertThat(saved.getWaiverChannel()).isEqualTo("online");
+        assertThat(saved.getPrivacyConsentAt()).isNotNull();
+    }
+
+    @Test
+    void termsPage_isPublicAndShowsTheWaiverAndThePrivacyNotice() throws Exception {
+        mvc.perform(get("/terms"))
+                .andExpect(status().isOk())
+                .andExpect(content().string(containsString("Liability waiver and gym rules")))
+                .andExpect(content().string(containsString("How BoxManager uses your data")));
+    }
+
+    @Test
+    void registerPage_hasBothCheckboxesAndLinksToTheTerms() throws Exception {
+        mvc.perform(get("/register"))
+                .andExpect(content().string(containsString("liability waiver and gym rules")))
+                .andExpect(content().string(containsString("data-protection notice")))
+                .andExpect(content().string(containsString("/terms#waiver")));
     }
 }

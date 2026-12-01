@@ -59,11 +59,21 @@ final class Fixtures {
     static Member member(String firstName, MembershipPlan plan) {
         Member member = new Member(firstName, "Test", firstName.toLowerCase() + "@boxmanager.test", null);
         member.setMembership(new Membership(plan, LocalDate.of(2026, 6, 1), LocalDate.of(2026, 6, 30)));
+        member.signWaiver(NOW, "paper", true);
         return member;
     }
 
     static Member memberWithoutMembership(String firstName) {
-        return new Member(firstName, "Test", firstName.toLowerCase() + "@boxmanager.test", null);
+        Member member = new Member(firstName, "Test", firstName.toLowerCase() + "@boxmanager.test", null);
+        member.signWaiver(NOW, "paper", true);
+        return member;
+    }
+
+    /** A client who never accepted the waiver. */
+    static Member memberWithoutWaiver(String firstName, MembershipPlan plan) {
+        Member member = new Member(firstName, "Test", firstName.toLowerCase() + "@boxmanager.test", null);
+        member.setMembership(new Membership(plan, LocalDate.of(2026, 6, 1), LocalDate.of(2026, 6, 30)));
+        return member;
     }
 
     static Coach coach(Specialty specialty) {

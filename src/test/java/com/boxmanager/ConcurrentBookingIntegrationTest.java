@@ -102,6 +102,7 @@ class ConcurrentBookingIntegrationTest {
         Member member = new Member("Racer", String.valueOf(code), "racer" + code + "@boxmanager.test", null);
         member.assignMemberCode(code);
         member.setMembership(new Membership(plan, LocalDate.now().minusDays(1), LocalDate.now().plusDays(29)));
+        member.signWaiver(java.time.LocalDateTime.now(), "paper", true);
         return members.save(member);
     }
 }

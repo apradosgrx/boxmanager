@@ -51,6 +51,12 @@ public class BookingController {
         return BookingResponse.from(bookingService.markAttended(actorId, id));
     }
 
+    @PostMapping("/{id}/check-in")
+    @Operation(summary = "Check a client in at the front desk (RECEPTIONIST); only on the day of the class")
+    public BookingResponse checkIn(@ActingUser Long actorId, @PathVariable Long id) {
+        return BookingResponse.from(bookingService.checkIn(actorId, id));
+    }
+
     @PostMapping("/{id}/no-show")
     @Operation(summary = "Mark as no-show (coach of that specialty); the credit is kept and a fee is invoiced")
     public BookingResponse noShow(@ActingUser Long actorId, @PathVariable Long id) {

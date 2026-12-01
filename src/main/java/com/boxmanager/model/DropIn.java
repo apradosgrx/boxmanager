@@ -24,6 +24,11 @@ public class DropIn extends MembershipPlan {
     }
 
     @Override
+    public boolean isRecurring() {
+        return false;
+    }
+
+    @Override
     public String toString() {
         return super.toString() + ", 1 class";
     }

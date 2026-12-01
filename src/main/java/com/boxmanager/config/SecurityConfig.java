@@ -57,7 +57,7 @@ public class SecurityConfig {
     public SecurityFilterChain webSecurity(HttpSecurity http) throws Exception {
         http.authorizeHttpRequests(auth -> {
                     auth.dispatcherTypeMatchers(DispatcherType.ERROR, DispatcherType.FORWARD).permitAll()
-                            .requestMatchers("/login", "/register", "/forgot-password", "/reset-password", "/access-denied", "/error",
+                            .requestMatchers("/login", "/register", "/terms", "/forgot-password", "/reset-password", "/access-denied", "/error",
                                     "/css/**", "/images/**", "/webjars/**", "/favicon.ico",
                                     "/swagger-ui.html", "/swagger-ui/**", "/v3/api-docs/**").permitAll();
                     for (WebPage page : WebPage.values()) {

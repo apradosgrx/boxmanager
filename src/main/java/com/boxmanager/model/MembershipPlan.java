@@ -71,6 +71,11 @@ public abstract class MembershipPlan {
     /** Whether a member who has already used {@code classesUsed} classes may book another. */
     public abstract boolean hasQuotaLeft(int classesUsed);
 
+    /** Does a membership on this plan renew every month? A single-class plan does not. */
+    public boolean isRecurring() {
+        return true;
+    }
+
     public Long getId() {
         return id;
     }

@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org"
+      th:replace="~{fragments/layout :: layout(~{::title}, ~{::content})}">
+<head>
+    <title>Waiver &middot; BoxManager</title>
+</head>
+<body>
+<div th:fragment="content">
+    <h1 class="h3 mb-3">Liability waiver and data protection</h1>
+
+    <div th:if="${signed}" class="alert alert-success" role="alert">
+        You accepted the current waiver on
+        <strong th:text="${#temporals.format(signedAt, 'd MMM yyyy, HH:mm')}">1 Dec 2026</strong>
+        (<span th:text="${signedChannel}">online</span>). Nothing more to do.
+    </div>
+
+    <p class="text-muted">Read the <a th:href="@{/terms}" target="_blank">waiver, gym rules and data-protection notice</a>.
+        You need to accept them once before your first class.</p>
+
+    <form th:unless="${signed}" th:action="@{/my/waiver}" method="post" class="card">
+        <div class="card-body">
+            <div class="form-check mb-3">
+                <input type="checkbox" class="form-check-input" id="accept" name="accept" value="true">
+                <label for="accept" class="form-check-label">
+                    I have read and accept the liability waiver and gym rules, and I agree to the use of my data as described.
+                </label>
+            </div>
+            <button type="submit" class="btn btn-bm">Accept and continue</button>
+        </div>
+    </form>
+</div>
+</body>
+</html>

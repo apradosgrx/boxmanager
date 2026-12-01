@@ -6,7 +6,30 @@
 </head>
 <body>
 <div th:fragment="content">
-    <h1 class="h3 mb-3">My results</h1>
+    <div class="d-flex flex-wrap justify-content-between align-items-end gap-2 mb-3">
+        <h1 class="h3 mb-0">My results</h1>
+        <a th:href="@{/leaderboard}" class="btn btn-sm btn-outline-dark">See the leaderboard</a>
+    </div>
+
+    <!-- personal bests -->
+    <div class="row g-3 mb-4" th:if="${bestHyrox != null or !#lists.isEmpty(bestLifts)}">
+        <div class="col-md-4" th:if="${bestHyrox != null}">
+            <div class="card bm-stat h-100"><div class="card-body">
+                <div class="bm-stat-label">Best HYROX time</div>
+                <div class="bm-stat-value" th:text="${@durations.format(bestHyrox.totalSeconds)}">1:20:00</div>
+                <div class="bm-stat-note" th:text="${#temporals.format(bestHyrox.date, 'd MMM yyyy')}">1 Jun 2026</div>
+            </div></div>
+        </div>
+        <div class="col-md-4" th:each="b : ${bestLifts}">
+            <div class="card bm-stat h-100"><div class="card-body">
+                <div class="bm-stat-label" th:text="|Best ${b.lift}|">Best Back Squat</div>
+                <div class="bm-stat-value" th:text="|${b.estimatedOneRepMax} kg|">116.67 kg</div>
+                <div class="bm-stat-note"
+                     th:text="|estimated 1RM · ${b.weightKg.stripTrailingZeros().toPlainString()} kg × ${b.reps} on ${#temporals.format(b.date, 'd MMM yyyy')}|">estimated</div>
+            </div></div>
+        </div>
+    </div>
+
     <div class="card">
         <div th:if="${#lists.isEmpty(records)}" class="card-body text-muted">
             No results yet. Your coach records HYROX times and strength lifts after class.
@@ -18,7 +41,11 @@
                 <tr th:each="r : ${records}">
                     <td class="text-nowrap" th:text="${#temporals.format(r.date, 'd MMM yyyy')}">1 Jun 2026</td>
                     <td><span th:replace="~{fragments/components :: badge('type', ${r.specialty})}">HYROX</span></td>
-                    <td th:text="${r.summary}">Summary</td>
+                    <td>
+                        <span th:text="${r.summary}">Summary</span>
+                        <span th:if="${personalBestIds.contains(r.id)}" class="badge text-bg-warning ms-2"
+                              title="A new personal best when it was set">PR</span>
+                    </td>
                     <td th:text="${r.coachName}">Coach</td>
                 </tr>
                 </tbody>

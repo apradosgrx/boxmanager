@@ -101,6 +101,23 @@ public class MembershipWebController {
         return "redirect:/members/" + memberId;
     }
 
+    /** The front desk cancels the membership for a client: it runs to its end date and does not renew. */
+    @PostMapping("/cancel")
+    public String cancel(@ActingUser Long actorId, @PathVariable Long memberId,
+                         @RequestParam(required = false) String reason, RedirectAttributes redirect) {
+        Membership membership = membershipService.cancel(actorId, memberId, reason);
+        redirect.addFlashAttribute("successMessage", "Membership cancelled: it works until " + membership.getEndDate()
+                + " and will not renew. The client was told by e-mail.");
+        return "redirect:/members/" + memberId;
+    }
+
+    @PostMapping("/resume")
+    public String resume(@ActingUser Long actorId, @PathVariable Long memberId, RedirectAttributes redirect) {
+        membershipService.resume(actorId, memberId);
+        redirect.addFlashAttribute("successMessage", "Cancellation taken back: the membership renews again.");
+        return "redirect:/members/" + memberId;
+    }
+
     @PostMapping("/unfreeze")
     public String unfreeze(@ActingUser Long actorId, @PathVariable Long memberId, RedirectAttributes redirect) {
         membershipService.unfreeze(actorId, memberId);

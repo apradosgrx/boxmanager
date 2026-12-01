@@ -79,6 +79,7 @@ class SessionPageIntegrationTest {
         Long unlimited = plans.findAll().stream().filter(p -> p.getName().equals("Unlimited"))
                 .map(MembershipPlan::getId).findFirst().orElseThrow();
         membershipService.sellPlan(receptionId(), member.getId(), unlimited, LocalDate.now());
+        memberService.recordPaperWaiver(receptionId(), member.getId()); // a client must have signed the waiver to book
         return member;
     }
 

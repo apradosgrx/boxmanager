@@ -32,7 +32,10 @@ public class ConsoleNotificationSender implements NotificationSender {
             Map.entry(CHANNEL_INVOICE_OVERDUE, "Your invoice is overdue"),
             Map.entry(CHANNEL_PAYMENT_RECEIVED, "Payment received"),
             Map.entry(CHANNEL_PLAN_EXPIRING, "Your plan ends soon"),
-            Map.entry(CHANNEL_PASSWORD_RESET, "Reset your BoxManager password"));
+            Map.entry(CHANNEL_PASSWORD_RESET, "Reset your BoxManager password"),
+            Map.entry(CHANNEL_MEMBERSHIP_CANCELLED, "Your membership will end"),
+            Map.entry(CHANNEL_PLAN_RENEWED, "Your plan was renewed"),
+            Map.entry(CHANNEL_INVOICE_DUE_SOON, "An invoice is due soon"));
 
     private final NotificationLogRepository logs;
     private final EmailOutbox outbox;

@@ -1,6 +1,7 @@
 package com.boxmanager.controller;
 
 import com.boxmanager.config.ActingUser;
+import com.boxmanager.dto.CancelMembershipRequest;
 import com.boxmanager.dto.MembershipResponse;
 import com.boxmanager.dto.PlanResponse;
 import com.boxmanager.dto.SellPlanRequest;
@@ -68,6 +69,21 @@ public class MembershipController {
     @Operation(summary = "Freeze the membership (RECEPTIONIST): the member cannot book until it is unfrozen")
     public MembershipResponse freeze(@ActingUser Long actorId, @PathVariable Long memberId) {
         return MembershipResponse.from(membershipService.freeze(actorId, memberId));
+    }
+
+    @PostMapping("/members/{memberId}/membership/cancel")
+    @Operation(summary = "Cancel the membership (RECEPTIONIST, or the client for themself): it keeps working until its "
+            + "end date and does not renew")
+    public MembershipResponse cancel(@ActingUser Long actorId, @PathVariable Long memberId,
+                                     @Valid @RequestBody(required = false) CancelMembershipRequest request) {
+        return MembershipResponse.from(membershipService.cancel(actorId, memberId,
+                request == null ? null : request.reason()));
+    }
+
+    @PostMapping("/members/{memberId}/membership/resume")
+    @Operation(summary = "Take a cancellation back while the plan still runs (RECEPTIONIST, or the client)")
+    public MembershipResponse resume(@ActingUser Long actorId, @PathVariable Long memberId) {
+        return MembershipResponse.from(membershipService.resume(actorId, memberId));
     }
 
     @PostMapping("/members/{memberId}/membership/unfreeze")

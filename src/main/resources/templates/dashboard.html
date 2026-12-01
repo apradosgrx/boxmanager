@@ -67,7 +67,7 @@
             <div class="card bm-stat h-100"><div class="card-body">
                 <div class="bm-stat-label">Plans ending within a week</div>
                 <div class="bm-stat-value" th:text="${dashboard.plansEndingSoon}">0</div>
-                <div class="bm-stat-note">They get a renewal e-mail automatically</div>
+                <div class="bm-stat-note" th:text="|${dashboard.cancellingMembers} member(s) have cancelled and will leave at the end of their plan|">0 cancelled</div>
             </div></div>
         </div>
     </div>

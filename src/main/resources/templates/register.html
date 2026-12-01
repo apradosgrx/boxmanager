@@ -53,6 +53,22 @@
                                    autocomplete="new-password">
                             <div class="invalid-feedback" th:if="${#fields.hasErrors('confirmPassword')}" th:errors="*{confirmPassword}">Error</div>
                         </div>
+                        <div class="col-12">
+                            <div class="form-check">
+                                <input type="checkbox" th:field="*{acceptWaiver}" class="form-check-input" th:errorclass="is-invalid">
+                                <label for="acceptWaiver1" class="form-check-label small">
+                                    I have read and accept the <a th:href="@{/terms#waiver}" target="_blank">liability waiver and gym rules</a>.
+                                </label>
+                                <div class="text-danger small" th:if="${#fields.hasErrors('acceptWaiver')}" th:errors="*{acceptWaiver}">Error</div>
+                            </div>
+                            <div class="form-check mt-2">
+                                <input type="checkbox" th:field="*{acceptPrivacy}" class="form-check-input" th:errorclass="is-invalid">
+                                <label for="acceptPrivacy1" class="form-check-label small">
+                                    I agree to the use of my data as described in the <a th:href="@{/terms#privacy}" target="_blank">data-protection notice</a>.
+                                </label>
+                                <div class="text-danger small" th:if="${#fields.hasErrors('acceptPrivacy')}" th:errors="*{acceptPrivacy}">Error</div>
+                            </div>
+                        </div>
                     </div>
                     <button type="submit" class="btn btn-bm w-100 mt-4">Create my account</button>
                 </form>

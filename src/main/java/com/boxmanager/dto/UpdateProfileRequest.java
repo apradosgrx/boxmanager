@@ -9,5 +9,6 @@ public record UpdateProfileRequest(
         @NotBlank @Size(max = 60) String firstName,
         @NotBlank @Size(max = 60) String lastName,
         @Pattern(regexp = "^$|^[+0-9 ]{6,20}$", message = "must be 6-20 digits, spaces or +") String phone,
-        Boolean remindersEnabled) { // null (checkbox not sent) means "off"
+        Boolean remindersEnabled, // null (checkbox not sent) means "off"
+        Boolean showOnLeaderboard) {
 }

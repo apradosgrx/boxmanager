@@ -47,6 +47,7 @@ class MembershipServiceTest {
     @Mock private AuditService audit;
     @Mock private PersonRepository users;
     @Mock private WaitlistService waitlist;
+    @Mock private NotificationSender notifier;
 
     private MembershipService service;
     private final MembershipPlan premium = new MonthlyUnlimited("Premium", new BigDecimal("90.00"));
@@ -54,8 +55,8 @@ class MembershipServiceTest {
     @BeforeEach
     void setUp() {
         AccessControl access = new AccessControl(users);
-        MemberService memberService = new MemberService(members, users, new BCryptPasswordEncoder(4), org.mockito.Mockito.mock(NotificationSender.class), access);
-        service = new MembershipService(members, plans, memberService, invoiceService, waitlist, audit, access, Fixtures.clock());
+        MemberService memberService = new MemberService(members, users, new BCryptPasswordEncoder(4), org.mockito.Mockito.mock(NotificationSender.class), access, Fixtures.clock());
+        service = new MembershipService(members, plans, memberService, invoiceService, waitlist, notifier, audit, access, Fixtures.clock());
     }
 
     private Member existingMember(Member member) {
@@ -224,5 +225,78 @@ class MembershipServiceTest {
         Member other = existingMember(member("Luis", premium));
         assertThrows(UnauthorizedActionException.class, () -> service.freeze(actor, MEMBER_ID));
         assertThat(other.getMembership().isFrozen()).isFalse();
+    }
+
+    // ---------- cancelling and keeping the membership ----------
+
+    @Test
+    void cancel_byTheClient_endsRenewalKeepsTheDatesAndTellsThem() {
+        Member client = existingMember(member("Eva", premium)); // June 1-30, running on June 15
+        Long actor = loggedInAs(client);
+
+        Membership membership = service.cancel(actor, MEMBER_ID, "  Too expensive ");
+
+        assertThat(membership.isCancelled()).isTrue();
+        assertThat(membership.isAutoRenew()).isFalse();
+        assertThat(membership.getCancelReason()).isEqualTo("Too expensive");
+        assertThat(membership.getEndDate()).isEqualTo(LocalDate.of(2026, 6, 30)); // access until the end date
+        verify(audit).record(anyString(), eq("MEMBERSHIP_CANCELLED"), anyString(), anyString(), org.mockito.ArgumentMatchers.contains("Too expensive"));
+        verify(notifier).send(eq(client), eq(NotificationSender.CHANNEL_MEMBERSHIP_CANCELLED),
+                org.mockito.ArgumentMatchers.contains("2026-06-30"));
+    }
+
+    @Test
+    void cancel_byReception_works_withoutAReason() {
+        Member client = existingMember(member("Eva", premium));
+        Long actor = actingAs(users, Role.RECEPTIONIST);
+
+        Membership membership = service.cancel(actor, MEMBER_ID, null);
+
+        assertThat(membership.isCancelled()).isTrue();
+        assertThat(membership.getCancelReason()).isNull();
+    }
+
+    @Test
+    void cancel_twice_anEndedPlan_aSingleClass_orSomeoneElsesPlan_isRefused() {
+        Member client = existingMember(member("Eva", premium));
+        Long actor = loggedInAs(client);
+        service.cancel(actor, MEMBER_ID, null);
+        assertThrows(InvalidRequestException.class, () -> service.cancel(actor, MEMBER_ID, null)); // already cancelled
+
+        Member ended = existingMember(memberWithoutMembership("Ana"));
+        ended.setMembership(new Membership(premium, LocalDate.of(2026, 4, 1), LocalDate.of(2026, 4, 30)));
+        Long endedActor = loggedInAs(ended);
+        assertThrows(InvalidRequestException.class, () -> service.cancel(endedActor, MEMBER_ID, null));
+
+        Member dropIn = existingMember(memberWithoutMembership("Dan"));
+        dropIn.setMembership(new Membership(new com.boxmanager.model.DropIn("Drop-In", new BigDecimal("15.00")),
+                LocalDate.of(2026, 6, 1), LocalDate.of(2026, 6, 30)));
+        Long dropActor = loggedInAs(dropIn);
+        assertThrows(InvalidRequestException.class, () -> service.cancel(dropActor, MEMBER_ID, null));
+
+        existingMember(member("Luis", premium));
+        Long other = loggedInAs(memberWithoutMembership("Zed"));
+        assertThrows(UnauthorizedActionException.class, () -> service.cancel(other, MEMBER_ID, null));
+    }
+
+    @Test
+    void cancel_byFinance_throwsUnauthorized() {
+        Long finance = actingAs(users, Role.FINANCE);
+
+        assertThrows(UnauthorizedActionException.class, () -> service.cancel(finance, MEMBER_ID, null));
+    }
+
+    @Test
+    void resume_takesTheCancellationBack_butOnlyIfThereIsOne() {
+        Member client = existingMember(member("Eva", premium));
+        Long actor = loggedInAs(client);
+        assertThrows(InvalidRequestException.class, () -> service.resume(actor, MEMBER_ID)); // nothing cancelled
+
+        service.cancel(actor, MEMBER_ID, "Other");
+        Membership resumed = service.resume(actor, MEMBER_ID);
+
+        assertThat(resumed.isCancelled()).isFalse();
+        assertThat(resumed.isAutoRenew()).isTrue();
+        verify(audit).record(anyString(), eq("MEMBERSHIP_RESUMED"), anyString(), anyString(), anyString());
     }
 }

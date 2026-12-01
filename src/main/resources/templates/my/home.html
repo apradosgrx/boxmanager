@@ -13,7 +13,7 @@
 
     <div th:if="${blockReason}" class="alert alert-warning d-flex flex-wrap justify-content-between align-items-center gap-2" role="alert">
         <span th:text="${blockReason}">Reason</span>
-        <a th:href="@{/my/plan}" class="btn btn-sm btn-dark">See plans</a>
+        <a th:href="@{${blockLink}}" class="btn btn-sm btn-dark" th:text="${blockLabel}">See plans</a>
     </div>
 
     <div class="row g-3 mb-4">
