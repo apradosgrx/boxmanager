@@ -201,7 +201,7 @@ as long as its use is documented and the team can explain the result; this log i
 | `LoginController` | Login page, the start page and the 403 page. | `WebPagesWebMvcTest` | |
 | `MemberWebController` | Members pages (RECEPTIONIST): list with search, register form, member detail. | `WebPagesWebMvcTest` | |
 | `MembershipWebController` | Membership pages (RECEPTIONIST): sell a plan, upgrade (the prorated charge is shown before the receptionist confirms), freeze and unfreeze. | Indirectly, through the services and pages that use it | |
-| `Navigation` | Used from the templates as @navigation: builds the menu for the logged-in user's role and tells a template whether to show a link. | `WebPagesWebMvcTest` | |
+| `Navigation` | Used from the templates as @navigation: builds the menu for the logged-in user's role and tells a template whether to show a link. | `WebPagesWebMvcTest` | Ignacio Siso |
 | `NotificationWebController` | Notifications page (RECEPTIONIST, SYS_ADMIN): the reminders, waitlist promotions and session cancellations that were "sent" (ConsoleNotificationSender logs them and stores a row). | Indirectly, through the services and pages that use it | |
 | `PerformanceWebController` | Performance pages (coaches). | `WebPagesWebMvcTest` | |
 | `ScheduleDay` | One column of the weekly schedule: a date and its sessions in start order. | Indirectly, through the services and pages that use it | |
@@ -212,7 +212,7 @@ as long as its use is documented and the team can explain the result; this log i
 | `WebFormat` | Formatting for the success messages that controllers put in flash attributes. | Indirectly, through the services and pages that use it | |
 | `WebForms` | Helpers shared by the pages that show a form. | Indirectly, through the services and pages that use it | |
 | `WebModelAdvice` | Adds values every web page needs. | Indirectly, through the services and pages that use it | |
-| `WebPage` | Every page of the web interface and the roles that may open it. | Indirectly, through the services and pages that use it | |
+| `WebPage` | Every page of the web interface and the roles that may open it. | Indirectly, through the services and pages that use it | Ignacio Siso |
 
 ### `config`
 
@@ -238,7 +238,7 @@ as long as its use is documented and the team can explain the result; this log i
 
 | File(s) | What the AI generated | How it is tested | Reviewed by (team) |
 |---|---|---|---|
-| `templates/fragments/layout.html`, `components.html` | Shared layout (header, menu by role, alerts, footer) and reusable fragments (capacity bar, badges, invoice status) | Every page test renders them | |
+| `templates/fragments/layout.html`, `components.html` | Shared layout (header, menu by role, alerts, footer) and reusable fragments (capacity bar, badges, invoice status) | Every page test renders them | Ignacio Siso |
 | `templates/login.html`, `dashboard.html`, `error*.html` | Login, dashboard, 403/404/error pages | `WebPagesWebMvcTest`, `WebSecurityIntegrationTest` | |
 | `templates/members/*`, `memberships/*`, `schedule/*` | Member list/detail/form, sell/upgrade plan, weekly schedule and session form | `MemberAndSchedulePagesIntegrationTest` | |
 | `templates/sessions/detail.html` | Session detail: capacity, roster, waitlist, booking and attendance actions | `SessionPageIntegrationTest` | |
@@ -284,8 +284,8 @@ checked on the real JAR (sign up, buy, pay, book, read the e-mail file, restart 
 | Class | What it does | Tests | Reviewed by |
 |---|---|---|---|
 | `DataExportService`, `DataExportRunner` | Readable JSON copy of all data (no passwords), at startup, shutdown and on request | `DataExportServiceIntegrationTest` | |
-| `RegistrationWebController`, `RegisterClientRequest` | Public sign-up page; logs the new client in | `ClientRegistrationIntegrationTest`, `ClientJourneyIntegrationTest` | |
-| `ClientPortalWebController`, `ClientSession`, `ClientDay`, `UpdateProfileRequest`, `ChangePasswordRequest` | The client's pages under `/my/...`: schedule and booking, bookings, plan, invoices, results, e-mails, profile, calendar downloads | `ClientPortalIntegrationTest`, `ClientJourneyIntegrationTest` | |
+| `RegistrationWebController`, `RegisterClientRequest` | Public sign-up page; logs the new client in | `ClientRegistrationIntegrationTest`, `ClientJourneyIntegrationTest` | Ignacio Siso |
+| `ClientPortalWebController`, `ClientSession`, `ClientDay`, `UpdateProfileRequest`, `ChangePasswordRequest` | The client's pages under `/my/...`: schedule and booking, bookings, plan, invoices, results, e-mails, profile, calendar downloads | `ClientPortalIntegrationTest`, `ClientJourneyIntegrationTest` | Ignacio Siso |
 | `EmailOutbox`, `CalendarFile` | E-mails as text files; `.ics` text of a booking | `EmailAndCalendarTest` | |
 | `ScheduleGeneratorService`, `ScheduleGeneratorRunner` | Fills the next weeks from a weekly template | `ScheduleGeneratorIntegrationTest` | |
 | `PasswordResetService`, `PasswordResetToken`, `PasswordResetTokenRepository`, `PasswordResetWebController` | "Forgot password" by one-time link | `PasswordResetIntegrationTest` | |
