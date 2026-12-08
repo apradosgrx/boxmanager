@@ -1,85 +1,143 @@
 BOXMANAGER - RUNNING INSTRUCTIONS
-=================================
+Group 1 - Computer Programming 2 (Java), IE University, Fall 2026
+==================================================================
+
+BoxManager is a management system and client website for a HYROX and
+strength-training gym. It is a Spring Boot web application.
+
 
 1. REQUIREMENTS
-   - Java 21 (JDK). Check with:   java -version
-   - Nothing else: no database to install, no configuration file to edit.
-     (Maven is included in the project as the "mvnw" wrapper.)
+---------------
+- Java 21 (JDK 21 or newer). Check it with:
 
-2. BUILD THE JAR (from the project folder)
-   macOS / Linux:   ./mvnw clean package
-   Windows:         mvnw.cmd clean package
+      java -version
 
-   This compiles the code, runs all tests and creates:
-       target/boxmanager-1.0.0.jar
+  The first line must say version 21 (or higher).
+- Nothing else. There is no database to install and no configuration
+  file to edit: the application uses the built-in H2 database.
+- A web browser (Chrome, Safari, Firefox or Edge).
 
-   (If you already have the JAR, skip this step.)
 
-3. RUN
-   java -jar target/boxmanager-1.0.0.jar
+2. START THE APPLICATION
+------------------------
+Open a terminal in the folder where Group1_BoxManager.jar is and run:
 
-   Wait for the line "Started BoxManagerApplication" in the console (a few seconds).
-   The sample data and the timetable are created right after it; the console then lists the
-   user accounts.
+      java -jar Group1_BoxManager.jar
 
-4. OPEN
-   Web interface:   http://localhost:8080
-   Sign up:         http://localhost:8080/register   (clients create their own account)
-   Swagger (API):   http://localhost:8080/swagger-ui.html
-   Port: 8080
+Wait until the console shows the line
 
-5. LOGIN (sample data)
-   Role                  Username         Password
-   Receptionist          reception        reception123
-   HYROX coach           hyroxcoach       hyroxcoach123      (second coach: hyroxcoach2 / hyroxcoach2123)
-   Strength coach        strengthcoach    strengthcoach123   (second coach: strengthcoach2 / strengthcoach2123)
-   Finance               finance          finance123
-   System administrator  admin            admin123
-   Clients               laura, diego, sofia, pablo      password = username + 123  (e.g. laura123)
+      Started BoxManagerApplication
 
-   New clients sign up on /register; their e-mail address is their login.
-   REST API: use HTTP Basic with the same username and password, for example:
-       curl -u reception:reception123 http://localhost:8080/api/dashboard
+(a few seconds). The sample data and the class timetable are created just
+after it, and the console then lists the user accounts.
 
-6. WHERE THE DATA IS (folder "data/", created next to where you start the JAR)
-   data/boxmanager.mv.db           the database (H2 file). Data SURVIVES a restart; the sample data
-                                   is loaded only the first time. Delete the "data" folder to start over.
-   data/boxmanager-export.json     a readable JSON copy of all the data (no passwords). Written at
-                                   startup, at shutdown and with the "Export data (JSON)" button on
-                                   the Users page (administrator).
-   data/outbox/                    every e-mail the system sends, as a text file (booking confirmations,
-                                   reminders, invoices, password-reset links...), plus the calendar
-                                   (.ics) file of each booking. Open the folder to read what a client gets.
+To stop the application, press Ctrl + C in that terminal.
 
-7. TRY THE CLIENT PATH (about 2 minutes)
-   a) Open http://localhost:8080/register, tick the waiver and data boxes, create an account (you are logged in at once).
-   b) My plan -> Choose a plan -> My invoices -> Pay now (demo payment: no card is charged).
-   c) Schedule -> Book a class. Look in data/outbox/ for the confirmation e-mail and its .ics file.
-   d) My bookings -> Calendar (downloads the .ics), or Cancel.
-   e) Log out, click "Forgot your password?" and look in data/outbox/ for the reset link.
-   f) Plan -> Cancel membership (it works until its end date), then "Keep my membership" to take it back.
-   g) Profile -> tick "Show my best results on the gym leaderboard"; the Leaderboard and Results pages show bests.
 
-   FRONT DESK AND ADMIN
-   - reception / reception123: Check-in page (today's classes, "Check in" button), Members (record a paper waiver).
-   - admin / admin123: People page (edit, change a staff member's role, delete, coach "History").
-     Administrator accounts can never be deleted. If you have an older "data" folder, delete it first.
+3. OPEN IT
+----------
+Web interface:          http://localhost:8080
+Client sign-up page:    http://localhost:8080/register
+REST API (Swagger UI):  http://localhost:8080/swagger-ui.html
+Port:                   8080
 
-8. RUN THE TESTS
-   ./mvnw clean verify      (Windows: mvnw.cmd clean verify)
-   Coverage report: target/site/jacoco/index.html
 
-9. STOP
-   Press Ctrl+C in the console where the JAR is running (the JSON copy is written as it stops).
+4. LOGINS FOR EVERY ROLE (sample data)
+--------------------------------------
+Role                  Username         Password
+--------------------  ---------------  -------------------
+Receptionist          reception        reception123
+HYROX coach           hyroxcoach       hyroxcoach123       (Ana)
+HYROX coach 2         hyroxcoach2      hyroxcoach2123      (Hugo)
+Strength coach        strengthcoach    strengthcoach123    (Marco)
+Strength coach 2      strengthcoach2   strengthcoach2123   (Nina)
+Finance               finance          finance123
+System administrator  admin            admin123
+Client                laura            laura123
+Client                diego            diego123
+Client                sofia            sofia123            (has an overdue invoice)
+Client                pablo            pablo123
 
-TROUBLESHOOTING
-   - "Port 8080 was already in use": stop the other program, or run on another port:
-         java -jar target/boxmanager-1.0.0.jar --server.port=8081
-     and open http://localhost:8081
-   - "UnsupportedClassVersionError": the java command is older than Java 21.
-     Install JDK 21 or point JAVA_HOME / PATH to it.
-   - "Database may be already in use": another BoxManager is still running with the same data folder.
-     Stop it first (only one program can use the database file).
-   - A login fails right after starting: wait until the console shows the user accounts
-     (the sample data is loaded just after "Started BoxManagerApplication").
-   - To go back to the sample data: stop the application and delete the "data" folder.
+New clients can create their own account at /register; their e-mail
+address is their login. The REST API uses the same usernames and
+passwords with HTTP Basic (in Swagger, use the "Authorize" button).
+
+
+5. SAMPLE DATA TO TRY
+---------------------
+Loaded automatically the first time the application starts (all dates are
+relative to that day):
+
+- 4 coaches (2 HYROX, 2 strength) and 3 plans: Unlimited (EUR 90),
+  10-Class Pack (EUR 70) and Drop-In (EUR 15).
+- 4 clients: Laura, Diego, Sofia (overdue invoice) and Pablo.
+- A full timetable for the next 4 weeks.
+- Today at 18:00: a strength class with only one spot left.
+- Tomorrow at 07:00: a full HYROX class with a waitlist (Sofia first,
+  then Pablo).
+- Past classes: completed and confirmed, completed but not confirmed,
+  and cancelled (to see which ones count for coach pay).
+- A HYROX race result, strength lifts, invoices with partial payments and
+  audit log entries.
+
+Suggested things to try:
+- Client path (about 2 minutes): sign up at /register (tick the waiver),
+  My plan -> choose a plan -> My invoices -> Pay now (demo payment, no card),
+  then Schedule -> Book a class.
+- sofia / sofia123: booking is blocked because of the overdue invoice.
+- reception: Check-in, Members (sell, upgrade, freeze, cancel plans),
+  Schedule (try to create a class that overlaps another one: it is rejected).
+- hyroxcoach: Performance -> Add HYROX record.
+- finance: Billing (open / overdue / paid) and Coach pay.
+- admin: Users (edit, change a staff role), Audit log, Export data (JSON).
+
+
+6. DATABASE AND FILES
+---------------------
+No database setup is needed. The JAR runs with the built-in H2 database.
+A folder called "data" is created next to where you start the JAR:
+
+  data/boxmanager.mv.db         the H2 database file. Data survives a
+                                restart; the sample data is loaded only
+                                the first time.
+  data/boxmanager-export.json   a readable JSON copy of all the data
+                                (no passwords).
+  data/outbox/                  every e-mail the system "sends", as a text
+                                file, with a calendar (.ics) file for each
+                                booking. No real mail server is used.
+
+To start again from the original sample data: stop the application and
+delete the "data" folder.
+
+
+7. BUILD FROM THE SOURCE CODE (optional)
+----------------------------------------
+From the project folder (inside Group1_FinalProject.zip):
+
+  macOS / Linux:   ./mvnw clean package
+  Windows:         mvnw.cmd clean package
+
+This compiles the code, runs all the tests and creates
+target/boxmanager-1.0.0.jar (Maven does not need to be installed: the
+project includes the Maven wrapper). Then run it with:
+
+      java -jar target/boxmanager-1.0.0.jar
+
+Run the tests and the coverage check:   ./mvnw clean verify
+Coverage report:                        target/site/jacoco/index.html
+
+
+8. TROUBLESHOOTING
+------------------
+- "Port 8080 was already in use": another program is using the port.
+  Stop it, or start BoxManager on another port:
+      java -jar Group1_BoxManager.jar --server.port=8081
+  and open http://localhost:8081
+- "UnsupportedClassVersionError": the java command is older than Java 21.
+  Install JDK 21 or point JAVA_HOME / PATH to it.
+- "Database may be already in use": another BoxManager is still running
+  with the same data folder. Stop it first.
+- A login fails right after starting: wait until the console lists the
+  user accounts (the sample data is loaded just after start-up).
+- To go back to the sample data: stop the application and delete the
+  "data" folder.
