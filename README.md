@@ -12,6 +12,8 @@ attendance and record HYROX race results and strength lifts; finance records pay
 pay; the administrator manages users. Each role only sees and does what it is allowed to.
 
 > **Git repository:** https://github.com/apradosgrx/boxmanager (private: ask the team for access)
+>
+>  **Team:** Ghita, Eloisa, Ignacio, Armando
 
 ---
 
